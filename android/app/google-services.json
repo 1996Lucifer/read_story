@@ -1,0 +1,91 @@
+{
+  "project_info": {
+    "project_number": "468258107242",
+    "firebase_url": "https://wedding-a4eab.firebaseio.com",
+    "project_id": "wedding-a4eab",
+    "storage_bucket": "wedding-a4eab.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:468258107242:android:c3d5cb75ae7842c6d4ff13",
+        "android_client_info": {
+          "package_name": "codewebers.read_story"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "468258107242-qlb4cf23hvobffmcrfc8i7ufgs3edq7h.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "codewebers.read_story",
+            "certificate_hash": "6bbe735131e20b38b2122650c0e676009b23753d"
+          }
+        },
+        {
+          "client_id": "468258107242-hsnh0ka3b05a8uv5mvce96nt1a1gvonp.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDpJSKLG83ZccHAh6nxd_QmH8uKot8wp2A"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "468258107242-hsnh0ka3b05a8uv5mvce96nt1a1gvonp.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "468258107242-79a7hd5iopam1esjc54vda5gmghsbj6h.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "dj.login"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:468258107242:android:f22992c40e204431d4ff13",
+        "android_client_info": {
+          "package_name": "dj.login"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "468258107242-hsnh0ka3b05a8uv5mvce96nt1a1gvonp.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDpJSKLG83ZccHAh6nxd_QmH8uKot8wp2A"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "468258107242-hsnh0ka3b05a8uv5mvce96nt1a1gvonp.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "468258107242-79a7hd5iopam1esjc54vda5gmghsbj6h.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "dj.login"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,46 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class LanguageService extends ChangeNotifier {
+  static const String _languageKey = 'selected_language';
+  Locale? _currentLocale;
+
+  // Singleton pattern to ensure single instance across app
+  static final LanguageService _instance = LanguageService._internal();
+  factory LanguageService() => _instance;
+  LanguageService._internal();
+
+  Locale? get currentLocale => _currentLocale;
+
+  Future<Locale> loadSavedLanguage() async {
+    final prefs = await SharedPreferences.getInstance();
+    final languageCode = prefs.getString(_languageKey);
+
+    if (languageCode != null) {
+      _currentLocale = Locale(languageCode);
+    } else {
+      // Default to Hindi if no preference is saved
+      _currentLocale = const Locale('hi');
+    }
+
+    return _currentLocale!;
+  }
+
+  Future<void> changeLanguage(String languageCode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_languageKey, languageCode);
+    _currentLocale = Locale(languageCode);
+    notifyListeners();
+  }
+
+  String getLanguageName(String code) {
+    switch (code) {
+      case 'hi':
+        return 'हिंदी (Hindi)';
+      case 'sa':
+        return 'संस्कृतम् (Sanskrit)';
+      default:
+        return 'हिंदी (Hindi)';
+    }
+  }
+}
