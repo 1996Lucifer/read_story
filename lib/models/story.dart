@@ -6,9 +6,9 @@ enum StoryLanguage {
 
 /// Difficulty levels for stories
 enum StoryDifficulty {
-  beginner,    // Simple words, short sentences
+  beginner, // Simple words, short sentences
   intermediate, // Medium complexity
-  advanced,     // Complex sentences, sandhi rules
+  advanced, // Complex sentences, sandhi rules
 }
 
 /// Represents a story/passage for reading practice
@@ -35,7 +35,10 @@ class Story {
 
   /// Get all words from all sentences
   List<String> get allWords {
-    return sentences.expand((s) => s.split(' ')).where((w) => w.isNotEmpty).toList();
+    return sentences
+        .expand((s) => s.split(' '))
+        .where((w) => w.isNotEmpty)
+        .toList();
   }
 
   /// Get total word count
@@ -62,6 +65,62 @@ class Story {
         return 'Intermediate';
       case StoryDifficulty.advanced:
         return 'Advanced';
+    }
+  }
+
+  /// Create Story from JSON
+  factory Story.fromJson(Map<String, dynamic> json) {
+    return Story(
+      id: json['id'] as String,
+      title: json['title'] as String,
+      titleTranslation: json['titleTranslation'] as String? ?? '',
+      language: _parseLanguage(json['language'] as String),
+      difficulty: _parseDifficulty(json['difficulty'] as String),
+      sentences: List<String>.from(json['sentences'] as List),
+      imageAsset: json['imageAsset'] as String?,
+      description: json['description'] as String?,
+    );
+  }
+
+  /// Convert Story to JSON
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'title': title,
+      'titleTranslation': titleTranslation,
+      'language': language.name,
+      'difficulty': difficulty.name,
+      'sentences': sentences,
+      'imageAsset': imageAsset,
+      'description': description,
+    };
+  }
+
+  /// Parse language from string
+  static StoryLanguage _parseLanguage(String language) {
+    switch (language.toLowerCase()) {
+      case 'sanskrit':
+      case 'sa':
+        return StoryLanguage.sanskrit;
+      case 'hindi':
+      case 'hi':
+        return StoryLanguage.hindi;
+      default:
+        return StoryLanguage.hindi;
+    }
+  }
+
+  /// Parse difficulty from string
+  static StoryDifficulty _parseDifficulty(String difficulty) {
+    switch (difficulty.toLowerCase()) {
+      case 'beginner':
+        return StoryDifficulty.beginner;
+      case 'intermediate':
+        return StoryDifficulty.intermediate;
+      case 'advanced':
+        return StoryDifficulty.advanced;
+      default:
+        return StoryDifficulty.beginner;
     }
   }
 }
@@ -689,4 +748,3 @@ class StoryLibrary {
     return allStories.where((s) => s.id == id).firstOrNull;
   }
 }
-

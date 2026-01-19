@@ -6,6 +6,7 @@ import '../services/auth_service.dart';
 import '../services/language_service.dart';
 import '../services/preferences_service.dart';
 import '../services/user_stats_service.dart';
+import '../widgets/corner_blob.dart';
 import 'login_screen.dart';
 import 'tutorial_screen.dart';
 
@@ -27,7 +28,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _totalStoriesCompleted = 0;
   int _streakDays = 0;
   bool _isLoading = true;
-  String _currentLanguage = 'hi'; // Default to Hindi
+  String _currentLanguage = 'hi';
 
   @override
   void initState() {
@@ -54,7 +55,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _updateReadingMode(ReadingMode mode) async {
     await _prefs.setReadingMode(mode);
-    // Sync to Firestore
     await _userStatsService.updateReadingMode(mode.name);
     setState(() {
       _readingMode = mode;
@@ -63,7 +63,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _changeLanguage(String languageCode) async {
     await _languageService.changeLanguage(languageCode);
-    // Sync to Firestore
     await _userStatsService.updateLanguage(languageCode);
     setState(() {
       _currentLanguage = languageCode;
@@ -76,65 +75,75 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     if (_isLoading) {
       return const Scaffold(
+        backgroundColor: Colors.white,
         body: Center(
-          child: CircularProgressIndicator(),
+          child: CircularProgressIndicator(
+            color: AppDesign.primaryPurple,
+          ),
         ),
       );
     }
 
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: AppDesign.backgroundGradient,
-        ),
+      backgroundColor: Colors.white,
+      body: ScreenBackground(
+        color: AppDesign.primaryPurple,
         child: SafeArea(
           child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 100), // Bottom padding for bottom nav
+              padding: const EdgeInsets.fromLTRB(20, 70, 20, 100),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Header
                   Text(
                     l10n.settings,
-                    style: AppDesign.titleMedium,
+                    style: const TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      color: AppDesign.textPrimary,
+                    ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 4),
                   Text(
                     l10n.customizeReading,
-                    style: AppDesign.bodyMedium,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: AppDesign.textSecondary,
+                    ),
                   ),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 28),
 
-                  // Rewards Section
-                  _buildSectionHeader(l10n.yourAchievements, Icons.emoji_events),
-                  const SizedBox(height: 16),
+                  // Achievements Section
+                  _buildSectionHeader(
+                      l10n.yourAchievements, Icons.emoji_events),
+                  const SizedBox(height: 12),
                   _buildRewardsGrid(l10n),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 28),
 
                   // Language Section
                   _buildSectionHeader(l10n.language, Icons.language),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
                   _buildLanguageCard(l10n),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 28),
 
                   // Reading Mode Section
                   _buildSectionHeader(l10n.readingSettings, Icons.settings),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
                   _buildReadingModeCard(l10n),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 28),
 
                   // Tutorial Section
                   _buildSectionHeader(l10n.viewTutorial, Icons.school),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
                   _buildTutorialCard(l10n),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 28),
 
                   // Account Section
                   _buildSectionHeader('Account', Icons.person),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
                   _buildAccountCard(),
-                  const SizedBox(height: 32),
                 ],
               ),
             ),
@@ -145,52 +154,79 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildSectionHeader(String title, IconData icon) {
-    return AppDesign.buildSectionHeader(title, icon);
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: AppDesign.primaryPurple.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, color: AppDesign.primaryPurple, size: 20),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: AppDesign.textPrimary,
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _buildRewardsGrid(AppLocalizations l10n) {
-    return AppDesign.buildCard(
-      child: Padding(
-        padding: const EdgeInsets.all(0),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: _buildRewardCard(
-                    icon: Icons.local_fire_department,
-                    iconColor: const Color(0xFFEF4444),
-                    iconBgColor: const Color(0xFFFEE2E2),
-                    label: l10n.dayStreak,
-                    value: '$_streakDays',
-                    subtitle: l10n.days,
-                  ),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppDesign.border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 15,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: _buildRewardCard(
+                  icon: Icons.local_fire_department,
+                  iconColor: AppDesign.accentRed,
+                  label: l10n.dayStreak,
+                  value: '$_streakDays',
+                  subtitle: l10n.days,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _buildRewardCard(
-                    icon: Icons.auto_stories,
-                    iconColor: const Color(0xFF8B5CF6),
-                    iconBgColor: const Color(0xFFF3E8FF),
-                    label: l10n.stories,
-                    value: '$_totalStoriesCompleted',
-                    subtitle: l10n.completed,
-                  ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildRewardCard(
+                  icon: Icons.auto_stories,
+                  iconColor: AppDesign.primaryPurple,
+                  label: l10n.stories,
+                  value: '$_totalStoriesCompleted',
+                  subtitle: l10n.completed,
                 ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _buildRewardCard(
-              icon: Icons.text_fields,
-              iconColor: const Color(0xFF10B981),
-              iconBgColor: const Color(0xFFD1FAE5),
-              label: l10n.wordsRead,
-              value: '$_totalWordsRead',
-              subtitle: l10n.totalWords,
-              fullWidth: true,
-            ),
-          ],
-        ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _buildRewardCard(
+            icon: Icons.text_fields,
+            iconColor: AppDesign.primaryPurple,
+            label: l10n.wordsRead,
+            value: '$_totalWordsRead',
+            subtitle: l10n.totalWords,
+            fullWidth: true,
+          ),
+        ],
       ),
     );
   }
@@ -198,57 +234,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildRewardCard({
     required IconData icon,
     required Color iconColor,
-    required Color iconBgColor,
     required String label,
     required String value,
     required String subtitle,
     bool fullWidth = false,
   }) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            const Color(0xFFF8FAFC),
-            iconBgColor.withValues(alpha: 0.1),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: iconBgColor.withValues(alpha: 0.3),
-          width: 1.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: iconBgColor.withValues(alpha: 0.15),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: iconColor.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
       ),
       child: fullWidth
           ? Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [iconBgColor, iconColor.withValues(alpha: 0.6)],
-                    ),
+                    color: iconColor,
                     shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: iconColor.withValues(alpha: 0.4),
-                        blurRadius: 8,
-                        spreadRadius: 2,
-                      ),
-                    ],
                   ),
-                  child: Icon(icon, color: Colors.white, size: 24),
+                  child: Icon(icon, color: Colors.white, size: 20),
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -256,24 +264,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       Text(
                         label,
                         style: const TextStyle(
-                          fontSize: 14,
-                          color: Color(0xFF64748B),
-                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                          color: AppDesign.textSecondary,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
-                      const SizedBox(height: 4),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           TweenAnimationBuilder<int>(
-                            tween: IntTween(begin: 0, end: int.tryParse(value) ?? 0),
-                            duration: const Duration(milliseconds: 1200),
+                            tween: IntTween(
+                                begin: 0, end: int.tryParse(value) ?? 0),
+                            duration: const Duration(milliseconds: 1000),
                             builder: (context, count, child) {
                               return Text(
                                 '$count',
                                 style: TextStyle(
-                                  fontSize: 28,
-                                  fontWeight: FontWeight.bold,
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w800,
                                   color: iconColor,
                                 ),
                               );
@@ -281,12 +289,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                           const SizedBox(width: 6),
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
+                            padding: const EdgeInsets.only(bottom: 3),
                             child: Text(
                               subtitle,
                               style: const TextStyle(
-                                fontSize: 14,
-                                color: Color(0xFF64748B),
+                                fontSize: 13,
+                                color: AppDesign.textTertiary,
                               ),
                             ),
                           ),
@@ -300,41 +308,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
           : Column(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [iconBgColor, iconColor.withValues(alpha: 0.6)],
-                    ),
+                    color: iconColor,
                     shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: iconColor.withValues(alpha: 0.4),
-                        blurRadius: 8,
-                        spreadRadius: 2,
-                      ),
-                    ],
                   ),
-                  child: Icon(icon, color: Colors.white, size: 24),
+                  child: Icon(icon, color: Colors.white, size: 20),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Text(
                   label,
                   style: const TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF64748B),
-                    fontWeight: FontWeight.w600,
+                    color: AppDesign.textSecondary,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
                 const SizedBox(height: 4),
                 TweenAnimationBuilder<int>(
                   tween: IntTween(begin: 0, end: int.tryParse(value) ?? 0),
-                  duration: const Duration(milliseconds: 1200),
+                  duration: const Duration(milliseconds: 1000),
                   builder: (context, count, child) {
                     return Text(
                       '$count',
                       style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
                         color: iconColor,
                       ),
                     );
@@ -344,7 +343,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   subtitle,
                   style: const TextStyle(
                     fontSize: 11,
-                    color: Color(0xFF94A3B8),
+                    color: AppDesign.textTertiary,
                   ),
                 ),
               ],
@@ -353,89 +352,89 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildLanguageCard(AppLocalizations l10n) {
-    return AppDesign.buildCard(
-      child: Padding(
-        padding: const EdgeInsets.all(0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.language,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF1E293B),
-              ),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppDesign.border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 15,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.chooseLanguage,
+            style: const TextStyle(
+              fontSize: 13,
+              color: AppDesign.textSecondary,
             ),
-            const SizedBox(height: 8),
-            Text(
-              l10n.chooseLanguage,
-              style: const TextStyle(
-                fontSize: 14,
-                color: Color(0xFF64748B),
-              ),
-            ),
-            const SizedBox(height: 20),
-            _buildLanguageOption(
-              languageCode: 'hi',
-              title: 'हिंदी (Hindi)',
-              icon: Icons.language,
-              isSelected: _currentLanguage == 'hi',
-            ),
-            const SizedBox(height: 12),
-            _buildLanguageOption(
-              languageCode: 'sa',
-              title: 'संस्कृतम् (Sanskrit)',
-              icon: Icons.language,
-              isSelected: _currentLanguage == 'sa',
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 14),
+          _buildLanguageOption(
+            languageCode: 'hi',
+            title: 'हिंदी (Hindi)',
+            isSelected: _currentLanguage == 'hi',
+          ),
+          const SizedBox(height: 10),
+          _buildLanguageOption(
+            languageCode: 'sa',
+            title: 'संस्कृतम् (Sanskrit)',
+            isSelected: _currentLanguage == 'sa',
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildReadingModeCard(AppLocalizations l10n) {
-    return AppDesign.buildCard(
-      child: Padding(
-        padding: const EdgeInsets.all(0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.readingMode,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF1E293B),
-              ),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppDesign.border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 15,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.chooseTutorMode,
+            style: const TextStyle(
+              fontSize: 13,
+              color: AppDesign.textSecondary,
             ),
-            const SizedBox(height: 8),
-            Text(
-              l10n.chooseTutorMode,
-              style: const TextStyle(
-                fontSize: 14,
-                color: Color(0xFF64748B),
-              ),
-            ),
-            const SizedBox(height: 20),
-            _buildModeOption(
-              mode: ReadingMode.sentence,
-              title: l10n.sentenceModeCurrent,
-              description: l10n.sentenceModeDesc,
-              icon: Icons.view_stream,
-              isSelected: _readingMode == ReadingMode.sentence,
-            ),
-            const SizedBox(height: 12),
-            _buildModeOption(
-              mode: ReadingMode.word,
-              title: l10n.wordModeClassic,
-              description: l10n.wordModeDesc,
-              icon: Icons.text_fields,
-              isSelected: _readingMode == ReadingMode.word,
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 14),
+          _buildModeOption(
+            mode: ReadingMode.sentence,
+            title: l10n.sentenceModeCurrent,
+            description: l10n.sentenceModeDesc,
+            icon: Icons.view_stream,
+            isSelected: _readingMode == ReadingMode.sentence,
+          ),
+          const SizedBox(height: 10),
+          _buildModeOption(
+            mode: ReadingMode.word,
+            title: l10n.wordModeClassic,
+            description: l10n.wordModeDesc,
+            icon: Icons.text_fields,
+            isSelected: _readingMode == ReadingMode.word,
+          ),
+        ],
       ),
     );
   }
@@ -443,69 +442,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildLanguageOption({
     required String languageCode,
     required String title,
-    required IconData icon,
     required bool isSelected,
   }) {
     return GestureDetector(
       onTap: () => _changeLanguage(languageCode),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOutCubic,
-        padding: const EdgeInsets.all(18),
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          gradient: isSelected
-              ? LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    AppDesign.primaryPurple.withValues(alpha: 0.15),
-                    AppDesign.primaryPurple.withValues(alpha: 0.08),
-                  ],
-                )
-              : const LinearGradient(
-                  colors: [
-                    Color(0xFFF8FAFC),
-                    Color(0xFFF8FAFC),
-                  ],
-                ),
-          borderRadius: BorderRadius.circular(18),
+          color: isSelected
+              ? AppDesign.primaryPurple.withValues(alpha: 0.1)
+              : AppDesign.bgGray,
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isSelected ? AppDesign.primaryPurple : AppDesign.border,
-            width: 2,
+            color: isSelected ? AppDesign.primaryPurple : Colors.transparent,
+            width: 1.5,
           ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: AppDesign.primaryPurple.withValues(alpha: 0.2),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                    spreadRadius: 0,
-                  ),
-                ]
-              : null,
         ),
         child: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
                 color: isSelected ? AppDesign.primaryPurple : AppDesign.border,
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                icon,
-                color: isSelected ? Colors.white : const Color(0xFF64748B),
-                size: 20,
+                Icons.language,
+                color: isSelected ? Colors.white : AppDesign.textTertiary,
+                size: 18,
               ),
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: 12),
             Expanded(
               child: Text(
                 title,
                 style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: isSelected ? AppDesign.primaryPurple : AppDesign.textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: isSelected
+                      ? AppDesign.primaryPurple
+                      : AppDesign.textPrimary,
                 ),
               ),
             ),
@@ -513,7 +490,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const Icon(
                 Icons.check_circle,
                 color: AppDesign.primaryPurple,
-                size: 24,
+                size: 22,
               ),
           ],
         ),
@@ -531,56 +508,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return GestureDetector(
       onTap: () => _updateReadingMode(mode),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOutCubic,
-        padding: const EdgeInsets.all(18),
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          gradient: isSelected
-              ? LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    AppDesign.primaryPurple.withValues(alpha: 0.15),
-                    AppDesign.primaryPurple.withValues(alpha: 0.08),
-                  ],
-                )
-              : const LinearGradient(
-                  colors: [
-                    Color(0xFFF8FAFC),
-                    Color(0xFFF8FAFC),
-                  ],
-                ),
-          borderRadius: BorderRadius.circular(18),
+          color: isSelected
+              ? AppDesign.primaryPurple.withValues(alpha: 0.1)
+              : AppDesign.bgGray,
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isSelected ? AppDesign.primaryPurple : AppDesign.border,
-            width: 2,
+            color: isSelected ? AppDesign.primaryPurple : Colors.transparent,
+            width: 1.5,
           ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: AppDesign.primaryPurple.withValues(alpha: 0.2),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                    spreadRadius: 0,
-                  ),
-                ]
-              : null,
         ),
         child: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
                 color: isSelected ? AppDesign.primaryPurple : AppDesign.border,
                 shape: BoxShape.circle,
               ),
               child: Icon(
                 icon,
-                color: isSelected ? Colors.white : const Color(0xFF64748B),
-                size: 20,
+                color: isSelected ? Colors.white : AppDesign.textTertiary,
+                size: 18,
               ),
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -588,17 +542,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   Text(
                     title,
                     style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: isSelected ? AppDesign.primaryPurple : AppDesign.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: isSelected
+                          ? AppDesign.primaryPurple
+                          : AppDesign.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 2),
                   Text(
                     description,
                     style: const TextStyle(
-                      fontSize: 13,
-                      color: Color(0xFF64748B),
+                      fontSize: 12,
+                      color: AppDesign.textTertiary,
                     ),
                   ),
                 ],
@@ -608,7 +564,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const Icon(
                 Icons.check_circle,
                 color: AppDesign.primaryPurple,
-                size: 24,
+                size: 22,
               ),
           ],
         ),
@@ -617,95 +573,86 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildTutorialCard(AppLocalizations l10n) {
-    return AppDesign.buildCard(
-      padding: EdgeInsets.zero,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () {
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (context) => const TutorialScreen(),
-              ),
-            );
-          },
-          borderRadius: BorderRadius.circular(24),
-          splashColor: const Color(0xFF8B5CF6).withValues(alpha: 0.1),
-          highlightColor: const Color(0xFF8B5CF6).withValues(alpha: 0.05),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Color(0xFF8B5CF6),
-                        Color(0xFF7C3AED),
-                      ],
-                    ),
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF8B5CF6).withValues(alpha: 0.4),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Icons.school,
-                    color: Colors.white,
-                    size: 26,
-                  ),
-                ),
-                const SizedBox(width: 18),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        l10n.viewTutorial,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF1E293B),
-                          letterSpacing: 0.2,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        l10n.tutorialStep1Desc,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: Color(0xFF64748B),
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF8B5CF6).withValues(alpha: 0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.arrow_forward_ios,
-                    color: Color(0xFF8B5CF6),
-                    size: 16,
-                  ),
-                ),
-              ],
-            ),
+    return GestureDetector(
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (context) => const TutorialScreen(),
           ),
+        );
+      },
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppDesign.border),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.04),
+              blurRadius: 15,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    AppDesign.primaryPurple,
+                    AppDesign.primaryPurple.withValues(alpha: 0.8),
+                  ],
+                ),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.school,
+                color: Colors.white,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.viewTutorial,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: AppDesign.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    l10n.tutorialStep1Desc,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppDesign.textTertiary,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppDesign.primaryPurple.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.arrow_forward_ios,
+                color: AppDesign.primaryPurple,
+                size: 14,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -714,26 +661,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _buildAccountCard() {
     final user = _authService.currentUser;
 
-    return AppDesign.buildCard(
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppDesign.border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 15,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
       child: Column(
         children: [
-          // User info row
           Row(
             children: [
-              // Profile photo
               Container(
-                width: 56,
-                height: 56,
+                width: 50,
+                height: 50,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: AppDesign.purpleGradient(),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppDesign.primaryPurple.withValues(alpha: 0.3),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+                  gradient: LinearGradient(
+                    colors: [
+                      AppDesign.primaryPurple,
+                      AppDesign.primaryPurple.withValues(alpha: 0.8),
+                    ],
+                  ),
                 ),
                 child: ClipOval(
                   child: user?.photoURL != null
@@ -744,19 +700,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             return const Icon(
                               Icons.person,
                               color: Colors.white,
-                              size: 28,
+                              size: 24,
                             );
                           },
                         )
                       : const Icon(
                           Icons.person,
                           color: Colors.white,
-                          size: 28,
+                          size: 24,
                         ),
                 ),
               ),
-              const SizedBox(width: 16),
-              // Name and email
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -764,17 +719,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Text(
                       user?.displayName ?? 'User',
                       style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
                         color: AppDesign.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 4),
                     Text(
                       user?.email ?? '',
                       style: const TextStyle(
-                        fontSize: 14,
-                        color: AppDesign.textSecondary,
+                        fontSize: 13,
+                        color: AppDesign.textTertiary,
                       ),
                     ),
                   ],
@@ -782,21 +736,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 20),
-          // Logout button
+          const SizedBox(height: 16),
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
               onPressed: _handleLogout,
-              icon: const Icon(Icons.logout, size: 20),
+              icon: const Icon(Icons.logout, size: 18),
               label: const Text('Sign Out'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppDesign.accentRed,
                 side: BorderSide(
-                  color: AppDesign.accentRed.withValues(alpha: 0.5),
-                  width: 1.5,
+                  color: AppDesign.accentRed.withValues(alpha: 0.4),
                 ),
-                padding: const EdgeInsets.symmetric(vertical: 14),
+                padding: const EdgeInsets.symmetric(vertical: 12),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -809,15 +761,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _handleLogout() async {
-    // Sync stats before logout
     await _userStatsService.syncStatsToFirestore();
-
-    // Sign out
     await _authService.signOut();
 
     if (!mounted) return;
 
-    // Navigate to login screen
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (context) => const LoginScreen()),
       (route) => false,

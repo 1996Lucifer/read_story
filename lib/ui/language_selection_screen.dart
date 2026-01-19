@@ -6,6 +6,7 @@ import '../design_system.dart';
 import '../services/language_service.dart';
 import '../services/tts_service.dart';
 import '../tutor_state.dart';
+import '../widgets/corner_blob.dart';
 import 'tutorial_screen.dart';
 
 class LanguageSelectionScreen extends StatefulWidget {
@@ -19,7 +20,7 @@ class LanguageSelectionScreen extends StatefulWidget {
 class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
   final LanguageService _languageService = LanguageService();
   final TtsService _ttsService = TtsService();
-  String _selectedLanguage = ''; // No default - user must select
+  String _selectedLanguage = '';
   TutorState _tutorState = TutorState.idle;
   String _tutorMessage = '';
 
@@ -47,13 +48,11 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
     );
 
     await _ttsService.speak('नमस्ते! भवती भाषां चिनोतु');
-    // await _ttsService.speak(_selectedLanguage == 'sa' ? 'नमस्ते! भवती भाषां/भाषां चिनोतु' :'नमस्ते! अपनी भाषा चुनें।');
   }
 
   void _selectLanguage(String languageCode) {
     setState(() {
       _selectedLanguage = languageCode;
-      // Show encouraging message without speaking yet
       if (languageCode == 'hi') {
         _tutorMessage = 'बहुत अच्छा!';
       } else {
@@ -63,7 +62,6 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
   }
 
   Future<void> _confirmLanguageAndProceed() async {
-    // Speak greeting in selected language
     String greeting;
     String ttsLang;
     if (_selectedLanguage == 'hi') {
@@ -71,7 +69,7 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
       ttsLang = 'hi-IN';
     } else {
       greeting = 'उत्तमम्! आगच्छतु, शिक्षामः।';
-      ttsLang = 'hi-IN'; // Sanskrit uses Hindi TTS
+      ttsLang = 'hi-IN';
     }
 
     setState(() => _tutorState = TutorState.thinking);
@@ -86,7 +84,6 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
     await _ttsService.speak(greeting);
     await _languageService.changeLanguage(_selectedLanguage);
 
-    // Wait for locale to update in MaterialApp before navigating
     await Future.delayed(const Duration(milliseconds: 800));
     if (mounted) {
       Navigator.of(context).pushReplacement(
@@ -115,200 +112,198 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: AppDesign.backgroundGradient,
-        ),
-        child: SafeArea(
-          child: Stack(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(24),
+      backgroundColor: Colors.white,
+      body: ScreenBackground(
+        color: AppDesign.primaryPurple,
+        // floatingCircles: const [
+        //   ScreenFloatingCircle(top: 200, left: -25, size: 60, opacity: 0.12),
+        // ],
+        child: Stack(
+          children: [
+            // Main content
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 80, 24, 24),
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // App icon/logo placeholder
-                    Container(
-                      padding: const EdgeInsets.all(24),
-                      decoration: BoxDecoration(
-                        color: AppDesign.primaryPurple.withValues(alpha: 0.15),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: AppDesign.primaryPurple,
-                          width: 4,
+                    // Title with green accent
+                    RichText(
+                      text: const TextSpan(
+                        style: TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w800,
+                          height: 1.3,
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color:
-                                AppDesign.primaryPurple.withValues(alpha: 0.3),
-                            blurRadius: 30,
-                            spreadRadius: 5,
+                        children: [
+                          TextSpan(
+                            text: 'Choose Your\n',
+                            style: TextStyle(color: AppDesign.textPrimary),
+                          ),
+                          TextSpan(
+                            text: 'Language',
+                            style: TextStyle(color: AppDesign.primaryPurple),
                           ),
                         ],
                       ),
-                      child: const Icon(
-                        Icons.auto_stories,
-                        size: 60,
-                        color: AppDesign.primaryPurple,
-                      ),
-                    ),
-
-                    const SizedBox(height: 32),
-
-                    // Title
-                    const Text(
-                      'अपनी भाषा चुनें',
-                      style: TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF1E293B),
-                      ),
-                      textAlign: TextAlign.center,
                     ),
 
                     const SizedBox(height: 8),
 
                     const Text(
-                      'Choose Your Language • भवतः भाषां चिनोतु',
+                      'अपनी भाषा चुनें • भवतः भाषां चिनोतु',
                       style: TextStyle(
-                        fontSize: 16,
-                        color: Color(0xFF64748B),
+                        fontSize: 14,
+                        color: AppDesign.textSecondary,
                         fontWeight: FontWeight.w500,
                       ),
-                      textAlign: TextAlign.center,
                     ),
 
-                    const SizedBox(height: 48),
+                    const SizedBox(height: 40),
 
+                    // Language cards
                     _buildLanguageCard(
                       languageCode: 'sa',
-                      title: 'संस्कृतम् (Sanskrit)',
-                      subtitle: 'पठनं शिक्षितुं आरभत',
+                      title: 'संस्कृतम्',
+                      subtitle: 'Sanskrit',
+                      description: 'पठनं शिक्षितुं आरभत',
                       flag: 'ॐ',
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 16),
 
                     _buildLanguageCard(
                       languageCode: 'hi',
-                      title: 'हिंदी (Hindi)',
-                      subtitle: 'पढ़ना सीखना शुरू करें',
+                      title: 'हिंदी',
+                      subtitle: 'Hindi',
+                      description: 'पढ़ना सीखना शुरू करें',
                       flag: 'क',
                     ),
 
-                    const SizedBox(height: 32),
+                    const Spacer(),
 
-                    // Continue button - shown only when language is selected
+                    // Continue button
+                    if (_selectedLanguage.isNotEmpty)
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0.0, end: 1.0),
+                        duration: const Duration(milliseconds: 300),
+                        builder: (context, value, child) {
+                          return Transform.translate(
+                            offset: Offset(0, 20 * (1 - value)),
+                            child: Opacity(
+                              opacity: value,
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: GestureDetector(
+                          onTap: _confirmLanguageAndProceed,
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(vertical: 18),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  AppDesign.primaryPurple,
+                                  AppDesign.primaryPurple.withValues(alpha: 0.85),
+                                ],
+                              ),
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppDesign.primaryPurple
+                                      .withValues(alpha: 0.4),
+                                  blurRadius: 20,
+                                  offset: const Offset(0, 8),
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  _selectedLanguage == 'hi'
+                                      ? 'आगे बढ़ें'
+                                      : 'अग्रे गच्छतु',
+                                  style: const TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                const Icon(
+                                  Icons.arrow_forward_rounded,
+                                  color: Colors.white,
+                                  size: 22,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+
+                    const SizedBox(height: 100),
                   ],
                 ),
               ),
+            ),
 
-              Positioned(
-                bottom: 30,
-                left: 24,
-                child: ElevatedButton(
-                  onPressed: _selectedLanguage.isNotEmpty
-                      ? _confirmLanguageAndProceed
-                      : null,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppDesign.primaryPurple,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 40,
-                      vertical: 16,
+            // Tutor at bottom right
+          Positioned(
+            bottom: 20,
+            right: 10,
+            child: GestureDetector(
+              onTap: _greetUser,
+              child: SizedBox(
+                width: 150,
+                height: 150,
+                child: Stack(
+                  children: [
+                    Lottie.asset(
+                      _tutorState == TutorState.thinking
+                          ? 'assets/animations/tutor/speaking.lottie'
+                          : 'assets/animations/tutor/idle.lottie',
+                      width: 150,
+                      height: 150,
+                      fit: BoxFit.contain,
+                      decoder: customDecoder,
                     ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    elevation: 8,
-                    shadowColor: AppDesign.primaryPurple.withValues(alpha: 0.4),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        _selectedLanguage == 'hi'
-                            ? 'आगे बढ़ें'
-                            : _selectedLanguage == 'sa'
-                                ? 'अग्रे गच्छतु'
-                                : 'Continue',
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      const Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 28,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Tutor at bottom right
-              Positioned(
-                bottom: 0,
-                right: 0,
-                child: GestureDetector(
-                  onTap: () {
-                    // Replay greeting
-                    _greetUser();
-                  },
-                  child: SizedBox(
-                    width: 180,
-                    height: 180,
-                    child: Stack(
-                      children: [
-                        // Tutor animation
-                        Lottie.asset(
-                          _tutorState == TutorState.thinking
-                              ? 'assets/animations/tutor/speaking.lottie'
-                              : 'assets/animations/tutor/idle.lottie',
-                          width: 180,
-                          height: 180,
-                          fit: BoxFit.contain,
-                          decoder: customDecoder,
-                        ),
-                        // Speech bubble
-                        if (_tutorMessage.isNotEmpty)
-                          Positioned(
-                            top: 10,
-                            right: 10,
-                            child: Container(
-                              constraints: const BoxConstraints(maxWidth: 120),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(12),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.1),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
+                    if (_tutorMessage.isNotEmpty)
+                      Positioned(
+                        top: 0,
+                        right: 0,
+                        child: Container(
+                          constraints: const BoxConstraints(maxWidth: 100),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.1),
+                                blurRadius: 8,
+                                offset: const Offset(0, 2),
                               ),
-                              child: Text(
-                                _tutorMessage,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                  color: AppDesign.primaryPurple,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
+                            ],
                           ),
-                      ],
-                    ),
-                  ),
+                          child: Text(
+                            _tutorMessage,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: AppDesign.primaryPurple,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
+          ],
         ),
       ),
     );
@@ -318,6 +313,7 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
     required String languageCode,
     required String title,
     required String subtitle,
+    required String description,
     required String flag,
   }) {
     final isSelected = _selectedLanguage == languageCode;
@@ -325,21 +321,22 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
     return GestureDetector(
       onTap: () => _selectLanguage(languageCode),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.all(16),
+        duration: const Duration(milliseconds: 250),
+        padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFF3E8FF) : Colors.white,
+          color: isSelected
+              ? AppDesign.primaryPurple.withValues(alpha: 0.08)
+              : Colors.white,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color:
-                isSelected ? AppDesign.primaryPurple : AppDesign.border,
-            width: isSelected ? 3 : 2,
+            color: isSelected ? AppDesign.primaryPurple : AppDesign.border,
+            width: isSelected ? 2 : 1.5,
           ),
           boxShadow: [
             BoxShadow(
               color: isSelected
-                  ? AppDesign.primaryPurple.withValues(alpha: 0.2)
-                  : Colors.black.withValues(alpha: 0.05),
+                  ? AppDesign.primaryPurple.withValues(alpha: 0.15)
+                  : Colors.black.withValues(alpha: 0.04),
               blurRadius: isSelected ? 20 : 10,
               offset: const Offset(0, 4),
             ),
@@ -349,48 +346,62 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
           children: [
             // Flag/Icon
             Container(
-              width: 50,
-              height: 50,
-              padding: const EdgeInsets.only(top: 5),
+              width: 56,
+              height: 56,
               decoration: BoxDecoration(
-                color: isSelected ? Colors.white : const Color(0xFFF8FAFC),
-                shape: BoxShape.circle,
+                color: isSelected
+                    ? AppDesign.primaryPurple.withValues(alpha: 0.15)
+                    : AppDesign.bgGray,
+                borderRadius: BorderRadius.circular(16),
               ),
               child: Center(
                 child: Text(
                   flag,
                   style: TextStyle(
-                    fontSize: 32,
-                    color:
-                        isSelected ? AppDesign.primaryPurple : Colors.black87,
+                    fontSize: 28,
+                    color: isSelected
+                        ? AppDesign.primaryPurple
+                        : AppDesign.textPrimary,
                   ),
                 ),
               ),
             ),
 
-            const SizedBox(width: 20),
+            const SizedBox(width: 16),
 
             // Text
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: isSelected
-                          ? AppDesign.primaryPurple
-                          : AppDesign.textPrimary,
-                    ),
+                  Row(
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: isSelected
+                              ? AppDesign.primaryPurple
+                              : AppDesign.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '($subtitle)',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          color: AppDesign.textTertiary,
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    subtitle,
+                    description,
                     style: const TextStyle(
-                      fontSize: 14,
-                      color: Color(0xFF64748B),
+                      fontSize: 13,
+                      color: AppDesign.textSecondary,
                     ),
                   ),
                 ],
@@ -398,12 +409,20 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
             ),
 
             // Check icon
-            if (isSelected)
-              const Icon(
-                Icons.check_circle,
-                color: AppDesign.primaryPurple,
-                size: 30,
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                color: isSelected ? AppDesign.primaryPurple : AppDesign.border,
+                shape: BoxShape.circle,
               ),
+              child: const Icon(
+                Icons.check,
+                color: Colors.white,
+                size: 18,
+              ),
+            ),
           ],
         ),
       ),

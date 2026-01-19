@@ -2,8 +2,13 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'auth_service.dart';
+import 'connectivity_service.dart';
+import 'sync_queue_service.dart';
 
-/// Service to manage user stats in Firestore
+/// Offline-first service to manage user stats
+/// - All reads come from local storage (SharedPreferences)
+/// - Writes go to local storage immediately, then sync to Firebase when online
+/// - Firebase reads are minimized (only on login, once per 24h max)
 class UserStatsService {
   // Singleton pattern
   static final UserStatsService _instance = UserStatsService._internal();
@@ -12,8 +17,10 @@ class UserStatsService {
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final AuthService _authService = AuthService();
+  final ConnectivityService _connectivity = ConnectivityService();
+  final SyncQueueService _syncQueue = SyncQueueService();
 
-  // Local preference keys (same as PreferencesService/LanguageService)
+  // Local preference keys
   static const String _keyTotalWordsRead = 'total_words_read';
   static const String _keyTotalStoriesCompleted = 'total_stories_completed';
   static const String _keyStreakDays = 'streak_days';
@@ -29,9 +36,15 @@ class UserStatsService {
     return _firestore.collection('users').doc(uid);
   }
 
-  /// Initialize user document on first login
+  /// Initialize user document on first login (only when online)
   Future<void> initializeUser() async {
     if (_userDoc == null) return;
+
+    // Skip if offline - will sync when online
+    if (_connectivity.isOffline) {
+      print('📴 Offline - skipping Firebase user init');
+      return;
+    }
 
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -49,84 +62,54 @@ class UserStatsService {
 
         // Create new user document with all data
         await _userDoc!.set({
-          // User profile
           'email': _authService.email,
           'displayName': _authService.displayName,
           'photoUrl': _authService.photoUrl,
-
-          // Preferences
           'language': language,
           'readingMode': readingMode,
           'tutorialCompleted': tutorialCompleted,
-
-          // Stats
           'totalWordsRead': totalWordsRead,
           'totalStoriesCompleted': totalStoriesCompleted,
           'streakDays': streakDays,
           'lastReadDate': lastReadDate,
-
-          // Timestamps
           'createdAt': FieldValue.serverTimestamp(),
           'updatedAt': FieldValue.serverTimestamp(),
         });
         print('✅ User document created in Firestore');
       } else {
-        // Update profile info and last login
+        // Only update profile info (minimal write)
         await _userDoc!.update({
           'email': _authService.email,
           'displayName': _authService.displayName,
           'photoUrl': _authService.photoUrl,
           'updatedAt': FieldValue.serverTimestamp(),
         });
-        print('✅ User document updated');
+        print('✅ User profile updated');
       }
+
+      await _syncQueue.updateLastSyncTime();
     } catch (e) {
       print('⚠️ Failed to initialize user: $e');
     }
   }
 
-  /// Sync local stats and preferences to Firestore
-  Future<void> syncStatsToFirestore() async {
+  /// Smart sync - only reads from Firestore if needed (once per 24h)
+  /// This minimizes Firebase read costs
+  Future<void> smartSyncFromFirestore() async {
     if (_userDoc == null) return;
 
-    try {
-      final prefs = await SharedPreferences.getInstance();
-
-      // Stats
-      final totalWordsRead = prefs.getInt(_keyTotalWordsRead) ?? 0;
-      final totalStoriesCompleted = prefs.getInt(_keyTotalStoriesCompleted) ?? 0;
-      final streakDays = prefs.getInt(_keyStreakDays) ?? 0;
-      final lastReadDate = prefs.getString(_keyLastReadDate);
-
-      // Preferences
-      final language = prefs.getString(_keyLanguage) ?? 'hi';
-      final readingMode = prefs.getString(_keyReadingMode) ?? 'sentence';
-      final tutorialCompleted = prefs.getBool(_keyTutorialCompleted) ?? false;
-
-      await _userDoc!.update({
-        // Stats
-        'totalWordsRead': totalWordsRead,
-        'totalStoriesCompleted': totalStoriesCompleted,
-        'streakDays': streakDays,
-        'lastReadDate': lastReadDate,
-
-        // Preferences
-        'language': language,
-        'readingMode': readingMode,
-        'tutorialCompleted': tutorialCompleted,
-
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-
-      print('✅ Stats & preferences synced to Firestore');
-    } catch (e) {
-      print('⚠️ Failed to sync stats: $e');
+    // Skip if offline
+    if (_connectivity.isOffline) {
+      print('📴 Offline - skipping Firestore sync');
+      return;
     }
-  }
 
-  /// Load stats and preferences from Firestore to local (call on app start after login)
-  Future<void> syncStatsFromFirestore() async {
-    if (_userDoc == null) return;
+    // Check if we should sync (only once per 24 hours)
+    final shouldSync = await _syncQueue.shouldSyncFromFirestore();
+    if (!shouldSync) {
+      print('⏰ Skipping Firestore read - synced recently');
+      return;
+    }
 
     try {
       final doc = await _userDoc!.get();
@@ -135,7 +118,7 @@ class UserStatsService {
       final data = doc.data()!;
       final prefs = await SharedPreferences.getInstance();
 
-      // Sync stats - only if Firestore has higher values (to not lose progress)
+      // Sync stats - only if Firestore has higher values
       final localWords = prefs.getInt(_keyTotalWordsRead) ?? 0;
       final firestoreWords = data['totalWordsRead'] ?? 0;
       if (firestoreWords > localWords) {
@@ -158,122 +141,240 @@ class UserStatsService {
         await prefs.setString(_keyLastReadDate, data['lastReadDate']);
       }
 
-      // Sync preferences - use Firestore values (cloud is source of truth for settings)
+      // Sync preferences from cloud
       if (data['language'] != null) {
         await prefs.setString(_keyLanguage, data['language']);
       }
-
       if (data['readingMode'] != null) {
         await prefs.setString(_keyReadingMode, data['readingMode']);
       }
-
       if (data['tutorialCompleted'] != null) {
         await prefs.setBool(_keyTutorialCompleted, data['tutorialCompleted']);
       }
 
-      print('✅ Stats & preferences loaded from Firestore');
+      await _syncQueue.updateLastSyncTime();
+      print('✅ Synced from Firestore (next sync in 24h)');
     } catch (e) {
-      print('⚠️ Failed to load from Firestore: $e');
+      print('⚠️ Failed to sync from Firestore: $e');
     }
   }
 
-  /// Get user stats from Firestore
-  Future<Map<String, dynamic>?> getUserStats() async {
-    if (_userDoc == null) return null;
-
-    try {
-      final doc = await _userDoc!.get();
-      return doc.data();
-    } catch (e) {
-      print('⚠️ Failed to get user stats: $e');
-      return null;
-    }
-  }
-
-  /// Update specific stat
-  Future<void> updateStat(String field, dynamic value) async {
+  /// Sync pending local changes to Firestore (call when coming online)
+  Future<void> syncPendingToFirestore() async {
     if (_userDoc == null) return;
+    if (_connectivity.isOffline) return;
+
+    final hasPending = await _syncQueue.hasPendingOperations();
+    if (!hasPending) {
+      print('✅ No pending operations to sync');
+      return;
+    }
 
     try {
-      await _userDoc!.update({
-        field: value,
+      final pendingWords = await _syncQueue.getPendingWordsIncrement();
+      final pendingStories = await _syncQueue.getPendingStoriesIncrement();
+
+      final updates = <String, dynamic>{
         'updatedAt': FieldValue.serverTimestamp(),
-      });
+      };
+
+      if (pendingWords > 0) {
+        updates['totalWordsRead'] = FieldValue.increment(pendingWords);
+      }
+      if (pendingStories > 0) {
+        updates['totalStoriesCompleted'] = FieldValue.increment(pendingStories);
+      }
+
+      // Also sync current local values for preferences and streak
+      final prefs = await SharedPreferences.getInstance();
+      updates['streakDays'] = prefs.getInt(_keyStreakDays) ?? 0;
+      updates['lastReadDate'] = prefs.getString(_keyLastReadDate);
+      updates['language'] = prefs.getString(_keyLanguage) ?? 'hi';
+      updates['readingMode'] = prefs.getString(_keyReadingMode) ?? 'sentence';
+      updates['tutorialCompleted'] = prefs.getBool(_keyTutorialCompleted) ?? false;
+
+      await _userDoc!.update(updates);
+
+      // Clear pending after successful sync
+      await _syncQueue.clearPendingWordsIncrement();
+      await _syncQueue.clearPendingStoriesIncrement();
+      await _syncQueue.clearQueuedOperations();
+      await _syncQueue.updateLastSyncTime();
+
+      print('✅ Synced pending operations to Firestore');
     } catch (e) {
-      print('⚠️ Failed to update stat: $e');
+      print('⚠️ Failed to sync pending: $e');
     }
   }
 
-  /// Increment words read
+  /// Increment words read - local first, then queue for sync
   Future<void> incrementWordsRead(int count) async {
-    if (_userDoc == null) return;
+    // Always update local immediately
+    final prefs = await SharedPreferences.getInstance();
+    final current = prefs.getInt(_keyTotalWordsRead) ?? 0;
+    await prefs.setInt(_keyTotalWordsRead, current + count);
 
-    try {
-      await _userDoc!.update({
-        'totalWordsRead': FieldValue.increment(count),
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-    } catch (e) {
-      print('⚠️ Failed to increment words: $e');
+    if (_connectivity.isOnline && _userDoc != null) {
+      // Online: sync immediately (fire and forget)
+      try {
+        await _userDoc!.update({
+          'totalWordsRead': FieldValue.increment(count),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } catch (e) {
+        // Failed to sync - queue for later
+        await _syncQueue.queueWordsIncrement(count);
+      }
+    } else {
+      // Offline: queue for later
+      await _syncQueue.queueWordsIncrement(count);
     }
   }
 
-  /// Increment stories completed
+  /// Increment stories completed - local first, then queue for sync
   Future<void> incrementStoriesCompleted() async {
-    if (_userDoc == null) return;
+    // Always update local immediately
+    final prefs = await SharedPreferences.getInstance();
+    final current = prefs.getInt(_keyTotalStoriesCompleted) ?? 0;
+    await prefs.setInt(_keyTotalStoriesCompleted, current + 1);
 
-    try {
-      await _userDoc!.update({
-        'totalStoriesCompleted': FieldValue.increment(1),
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-    } catch (e) {
-      print('⚠️ Failed to increment stories: $e');
+    if (_connectivity.isOnline && _userDoc != null) {
+      // Online: sync immediately
+      try {
+        await _userDoc!.update({
+          'totalStoriesCompleted': FieldValue.increment(1),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } catch (e) {
+        await _syncQueue.queueStoriesIncrement();
+      }
+    } else {
+      await _syncQueue.queueStoriesIncrement();
     }
   }
 
-  /// Update language preference in Firestore
+  /// Update language preference - local first
   Future<void> updateLanguage(String language) async {
-    if (_userDoc == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyLanguage, language);
 
-    try {
-      await _userDoc!.update({
-        'language': language,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-      print('✅ Language updated in Firestore: $language');
-    } catch (e) {
-      print('⚠️ Failed to update language: $e');
+    if (_connectivity.isOnline && _userDoc != null) {
+      try {
+        await _userDoc!.update({
+          'language': language,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } catch (e) {
+        await _syncQueue.queueOperation('language', {'value': language});
+      }
+    } else {
+      await _syncQueue.queueOperation('language', {'value': language});
     }
   }
 
-  /// Update reading mode preference in Firestore
+  /// Update reading mode preference - local first
   Future<void> updateReadingMode(String readingMode) async {
-    if (_userDoc == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyReadingMode, readingMode);
 
-    try {
-      await _userDoc!.update({
-        'readingMode': readingMode,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-      print('✅ Reading mode updated in Firestore: $readingMode');
-    } catch (e) {
-      print('⚠️ Failed to update reading mode: $e');
+    if (_connectivity.isOnline && _userDoc != null) {
+      try {
+        await _userDoc!.update({
+          'readingMode': readingMode,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } catch (e) {
+        await _syncQueue.queueOperation('readingMode', {'value': readingMode});
+      }
+    } else {
+      await _syncQueue.queueOperation('readingMode', {'value': readingMode});
     }
   }
 
-  /// Mark tutorial as completed in Firestore
+  /// Mark tutorial as completed - local first
   Future<void> markTutorialCompleted() async {
-    if (_userDoc == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyTutorialCompleted, true);
+
+    if (_connectivity.isOnline && _userDoc != null) {
+      try {
+        await _userDoc!.update({
+          'tutorialCompleted': true,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } catch (e) {
+        await _syncQueue.queueOperation('tutorialCompleted', {'value': true});
+      }
+    } else {
+      await _syncQueue.queueOperation('tutorialCompleted', {'value': true});
+    }
+  }
+
+  /// Sync all local stats to Firestore (call when needed)
+  Future<void> syncStatsToFirestore() async {
+    if (_userDoc == null || _connectivity.isOffline) return;
 
     try {
+      final prefs = await SharedPreferences.getInstance();
       await _userDoc!.update({
-        'tutorialCompleted': true,
+        'totalWordsRead': prefs.getInt(_keyTotalWordsRead) ?? 0,
+        'totalStoriesCompleted': prefs.getInt(_keyTotalStoriesCompleted) ?? 0,
+        'streakDays': prefs.getInt(_keyStreakDays) ?? 0,
+        'lastReadDate': prefs.getString(_keyLastReadDate),
+        'language': prefs.getString(_keyLanguage) ?? 'hi',
+        'readingMode': prefs.getString(_keyReadingMode) ?? 'sentence',
+        'tutorialCompleted': prefs.getBool(_keyTutorialCompleted) ?? false,
         'updatedAt': FieldValue.serverTimestamp(),
       });
-      print('✅ Tutorial marked completed in Firestore');
+      print('✅ Full stats synced to Firestore');
     } catch (e) {
-      print('⚠️ Failed to mark tutorial completed: $e');
+      print('⚠️ Failed to sync stats: $e');
+    }
+  }
+
+  // Legacy method for compatibility - now calls smartSyncFromFirestore
+  Future<void> syncStatsFromFirestore() async {
+    await smartSyncFromFirestore();
+  }
+
+  // Legacy method - not used in offline-first, always read from local
+  Future<Map<String, dynamic>?> getUserStats() async {
+    // Return local stats instead of reading from Firestore
+    final prefs = await SharedPreferences.getInstance();
+    return {
+      'totalWordsRead': prefs.getInt(_keyTotalWordsRead) ?? 0,
+      'totalStoriesCompleted': prefs.getInt(_keyTotalStoriesCompleted) ?? 0,
+      'streakDays': prefs.getInt(_keyStreakDays) ?? 0,
+      'lastReadDate': prefs.getString(_keyLastReadDate),
+      'language': prefs.getString(_keyLanguage) ?? 'hi',
+      'readingMode': prefs.getString(_keyReadingMode) ?? 'sentence',
+      'tutorialCompleted': prefs.getBool(_keyTutorialCompleted) ?? false,
+    };
+  }
+
+  // Legacy method for compatibility
+  Future<void> updateStat(String field, dynamic value) async {
+    final prefs = await SharedPreferences.getInstance();
+
+    // Update locally
+    if (value is int) {
+      await prefs.setInt(field, value);
+    } else if (value is String) {
+      await prefs.setString(field, value);
+    } else if (value is bool) {
+      await prefs.setBool(field, value);
+    }
+
+    // Sync if online
+    if (_connectivity.isOnline && _userDoc != null) {
+      try {
+        await _userDoc!.update({
+          field: value,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } catch (e) {
+        print('⚠️ Failed to update stat: $e');
+      }
     }
   }
 }

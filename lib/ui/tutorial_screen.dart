@@ -11,6 +11,7 @@ import '../services/preferences_service.dart';
 import '../services/tts_service.dart';
 import '../services/user_stats_service.dart';
 import '../tutor_state.dart';
+import '../widgets/corner_blob.dart';
 import '../widgets/reading_tutor.dart';
 import 'home_screen.dart';
 
@@ -33,6 +34,13 @@ class _TutorialScreenState extends State<TutorialScreen> {
   String _currentLanguageCode = 'en';
   List<_TutorialStep> _steps = [];
 
+  /// Theme color based on language - Hindi and Sanskrit use purple, English uses green
+  Color get _themeColor {
+    return (_currentLanguageCode == 'hi' || _currentLanguageCode == 'sa')
+        ? AppDesign.primaryPurple
+        : AppDesign.primaryPurple;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -40,18 +48,15 @@ class _TutorialScreenState extends State<TutorialScreen> {
   }
 
   Future<void> _initializeTutorial() async {
-    // Load current language
     final locale = await _languageService.loadSavedLanguage();
     setState(() {
       _currentLanguageCode = locale.languageCode;
     });
 
-    // Wait for localization to be ready and MaterialApp to rebuild with new locale
     await Future.delayed(const Duration(milliseconds: 300));
 
     if (!mounted) return;
 
-    // Initialize steps with localized strings
     final l10n = AppLocalizations.of(context);
     if (l10n != null) {
       _steps = [
@@ -60,42 +65,42 @@ class _TutorialScreenState extends State<TutorialScreen> {
           description: l10n.tutorialStep1Desc,
           message: l10n.tutorialStep1Msg,
           icon: Icons.waving_hand,
-          color: const Color(0xFF8B5CF6),
+          color: AppDesign.primaryPurple,
         ),
         _TutorialStep(
           title: l10n.tutorialStep2Title,
           description: l10n.tutorialStep2Desc,
           message: l10n.tutorialStep2Msg,
           icon: Icons.linear_scale,
-          color: const Color(0xFF8B5CF6),
+          color: AppDesign.primaryPurple,
         ),
         _TutorialStep(
           title: l10n.tutorialStep3Title,
           description: l10n.tutorialStep3Desc,
           message: l10n.tutorialStep3Msg,
           icon: Icons.mic,
-          color: const Color(0xFFF97316),
+          color: AppDesign.accentOrange,
         ),
         _TutorialStep(
           title: l10n.tutorialStep4Title,
           description: l10n.tutorialStep4Desc,
           message: l10n.tutorialStep4Msg,
           icon: Icons.check_circle,
-          color: const Color(0xFF10B981),
+          color: AppDesign.primaryPurple,
         ),
         _TutorialStep(
           title: l10n.tutorialStep5Title,
           description: l10n.tutorialStep5Desc,
           message: l10n.tutorialStep5Msg,
           icon: Icons.help,
-          color: const Color(0xFFEF4444),
+          color: AppDesign.accentRed,
         ),
         _TutorialStep(
           title: l10n.tutorialStep6Title,
           description: l10n.tutorialStep6Desc,
           message: l10n.tutorialStep6Msg,
           icon: Icons.auto_stories,
-          color: const Color(0xFF8B5CF6),
+          color: AppDesign.primaryPurple,
         ),
       ];
     }
@@ -104,21 +109,18 @@ class _TutorialScreenState extends State<TutorialScreen> {
   }
 
   Future<void> _startTutorial() async {
-    // Determine TTS language based on selected language
     String ttsLanguage;
     switch (_currentLanguageCode) {
       case 'hi':
         ttsLanguage = 'hi-IN';
         break;
       case 'sa':
-        ttsLanguage = 'hi-IN'; // Sanskrit uses Hindi TTS
+        ttsLanguage = 'hi-IN';
         break;
       default:
         ttsLanguage = 'en-US';
     }
 
-    // TTS is already initialized globally in main.dart
-    // Just set up the callbacks for this screen
     _ttsService.initialize(
       language: ttsLanguage,
       speechRate: 0.35,
@@ -135,7 +137,7 @@ class _TutorialScreenState extends State<TutorialScreen> {
         if (mounted) {
           setState(() {
             _isTtsSpeaking = false;
-            _canSkip = true; // Allow skipping after first message completes
+            _canSkip = true;
           });
         }
       },
@@ -149,7 +151,6 @@ class _TutorialScreenState extends State<TutorialScreen> {
       },
     );
 
-    // Start with first step
     await _speakCurrentStep();
   }
 
@@ -169,11 +170,10 @@ class _TutorialScreenState extends State<TutorialScreen> {
     if (_currentStep < _steps.length - 1) {
       setState(() {
         _currentStep++;
-        _canSkip = false; // Disable skip button until speech completes
+        _canSkip = false;
       });
       await _speakCurrentStep();
     } else {
-      // Tutorial complete, mark as completed and navigate to story selection
       await _completeTutorial();
     }
   }
@@ -185,11 +185,9 @@ class _TutorialScreenState extends State<TutorialScreen> {
   }
 
   Future<void> _completeTutorial() async {
-    // Mark tutorial as completed so it won't show again
     final prefsService = PreferencesService();
     await prefsService.markTutorialCompleted();
 
-    // Sync to Firestore
     final userStatsService = UserStatsService();
     await userStatsService.markTutorialCompleted();
 
@@ -220,9 +218,12 @@ class _TutorialScreenState extends State<TutorialScreen> {
   @override
   Widget build(BuildContext context) {
     if (_steps.isEmpty) {
-      return const Scaffold(
+      return Scaffold(
+        backgroundColor: Colors.white,
         body: Center(
-          child: CircularProgressIndicator(),
+          child: CircularProgressIndicator(
+            color: _themeColor,
+          ),
         ),
       );
     }
@@ -231,30 +232,28 @@ class _TutorialScreenState extends State<TutorialScreen> {
     final currentStep = _steps[_currentStep];
 
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: AppDesign.backgroundGradient,
-        ),
-        child: SafeArea(
-          child: Stack(
-            children: [
-              // Main content
-              Column(
+      backgroundColor: Colors.white,
+      body: ScreenBackground(
+        color: _themeColor,
+        child: Stack(
+          children: [
+            // Main content
+            SafeArea(
+              child: Column(
                 children: [
                   // Header with progress
-                  _buildHeader(),
+                  _buildHeader(l10n),
 
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.all(24),
+                      padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
                       child: Column(
-                        mainAxisAlignment: MainAxisAlignment.start,
                         children: [
                           // Animated icon
                           TweenAnimationBuilder<double>(
                             key: ValueKey(_currentStep),
                             tween: Tween(begin: 0.0, end: 1.0),
-                            duration: const Duration(milliseconds: 600),
+                            duration: const Duration(milliseconds: 500),
                             curve: Curves.elasticOut,
                             builder: (context, value, child) {
                               return Transform.scale(
@@ -263,56 +262,35 @@ class _TutorialScreenState extends State<TutorialScreen> {
                               );
                             },
                             child: Container(
-                              padding: const EdgeInsets.all(32),
+                              padding: const EdgeInsets.all(28),
                               decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    currentStep.color.withValues(alpha: 0.2),
-                                    currentStep.color.withValues(alpha: 0.1),
-                                  ],
-                                ),
+                                color: currentStep.color.withValues(alpha: 0.1),
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  width: 4,
+                                  width: 3,
                                   color: currentStep.color,
                                 ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: currentStep.color
-                                        .withValues(alpha: 0.3),
-                                    blurRadius: 30,
-                                    spreadRadius: 5,
-                                  ),
-                                  BoxShadow(
-                                    color: Colors.white.withValues(alpha: 0.8),
-                                    blurRadius: 10,
-                                    spreadRadius: -5,
-                                    offset: const Offset(-5, -5),
-                                  ),
-                                ],
                               ),
                               child: Icon(
                                 currentStep.icon,
-                                size: 60,
+                                size: 50,
                                 color: currentStep.color,
                               ),
                             ),
                           ),
 
-                          const SizedBox(height: 40),
+                          const SizedBox(height: 32),
 
                           // Title
                           TweenAnimationBuilder<double>(
                             key: ValueKey('title_$_currentStep'),
                             tween: Tween(begin: 0.0, end: 1.0),
-                            duration: const Duration(milliseconds: 400),
+                            duration: const Duration(milliseconds: 350),
                             builder: (context, value, child) {
                               return Opacity(
                                 opacity: value,
                                 child: Transform.translate(
-                                  offset: Offset(0, 20 * (1 - value)),
+                                  offset: Offset(0, 15 * (1 - value)),
                                   child: child,
                                 ),
                               );
@@ -320,40 +298,41 @@ class _TutorialScreenState extends State<TutorialScreen> {
                             child: Text(
                               currentStep.title,
                               style: TextStyle(
-                                fontSize: 36,
-                                fontWeight: FontWeight.bold,
+                                fontSize: 28,
+                                fontWeight: FontWeight.w800,
                                 color: currentStep.color,
                               ),
                               textAlign: TextAlign.center,
                             ),
                           ),
 
-                          const SizedBox(height: 32),
+                          const SizedBox(height: 24),
 
                           // Description card
                           TweenAnimationBuilder<double>(
                             key: ValueKey('desc_$_currentStep'),
                             tween: Tween(begin: 0.0, end: 1.0),
-                            duration: const Duration(milliseconds: 500),
+                            duration: const Duration(milliseconds: 400),
                             builder: (context, value, child) {
                               return Opacity(
                                 opacity: value,
                                 child: Transform.translate(
-                                  offset: Offset(0, 20 * (1 - value)),
+                                  offset: Offset(0, 15 * (1 - value)),
                                   child: child,
                                 ),
                               );
                             },
                             child: Container(
-                              padding: const EdgeInsets.all(24),
+                              padding: const EdgeInsets.all(20),
                               decoration: BoxDecoration(
                                 color: Colors.white,
                                 borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: AppDesign.border),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.08),
-                                    blurRadius: 20,
-                                    offset: const Offset(0, 4),
+                                    color: Colors.black.withValues(alpha: 0.05),
+                                    blurRadius: 15,
+                                    offset: const Offset(0, 5),
                                   ),
                                 ],
                               ),
@@ -362,147 +341,112 @@ class _TutorialScreenState extends State<TutorialScreen> {
                                   Text(
                                     currentStep.description,
                                     style: const TextStyle(
-                                      fontSize: 20,
-                                      color: Color(0xFF1E293B),
-                                      height: 1.6,
+                                      fontSize: 16,
+                                      color: AppDesign.textPrimary,
+                                      height: 1.5,
                                     ),
                                     textAlign: TextAlign.center,
                                   ),
-                                  // Show visual example for color-related steps
                                   if (_currentStep >= 1 && _currentStep <= 4)
-                                    _buildColorExample(),
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 16),
+                                      child: _buildColorExample(),
+                                    ),
                                 ],
                               ),
                             ),
                           ),
 
-                          const SizedBox(height: 48),
+                          const Spacer(),
 
-                          // // Next button
-                          // SizedBox(
-                          //   width: 70,
-                          //   child: ElevatedButton(
-                          //     onPressed: _isTtsSpeaking ? null : _nextStep,
-                          //     style: ElevatedButton.styleFrom(
-                          //       backgroundColor: currentStep.color,
-                          //       foregroundColor: Colors.white,
-                          //       padding:
-                          //           const EdgeInsets.symmetric(vertical: 18),
-                          //       shape: RoundedRectangleBorder(
-                          //         borderRadius: BorderRadius.circular(16),
-                          //       ),
-                          //       elevation: 0,
-                          //       disabledBackgroundColor:
-                          //           currentStep.color.withValues(alpha: 0.5),
-                          //     ),
-                          //     child: Text(
-                          //       _currentStep < _steps.length - 1
-                          //           ? 'अगला (Next)'
-                          //           : 'शुरू करें (Start)',
-                          //       style: const TextStyle(
-                          //         fontSize: 18,
-                          //         fontWeight: FontWeight.bold,
-                          //       ),
-                          //     ),
-                          //   ),
-                          // ),
+                          // Next button
+                          GestureDetector(
+                            onTap: _isTtsSpeaking ? null : _nextStep,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                width: 150,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 18),
+                                decoration: BoxDecoration(
+                                  gradient: _isTtsSpeaking
+                                      ? LinearGradient(
+                                          colors: [
+                                            currentStep.color
+                                                .withValues(alpha: 0.4),
+                                            currentStep.color
+                                                .withValues(alpha: 0.3),
+                                          ],
+                                        )
+                                      : LinearGradient(
+                                          colors: [
+                                            currentStep.color,
+                                            currentStep.color
+                                                .withValues(alpha: 0.85),
+                                          ],
+                                        ),
+                                  borderRadius: BorderRadius.circular(16),
+                                  boxShadow: _isTtsSpeaking
+                                      ? null
+                                      : [
+                                          BoxShadow(
+                                            color: currentStep.color
+                                                .withValues(alpha: 0.4),
+                                            blurRadius: 20,
+                                            offset: const Offset(0, 8),
+                                          ),
+                                        ],
+                                ),
+                                child: Text(
+                                  _currentStep < _steps.length - 1
+                                      ? l10n.next
+                                      : l10n.start,
+                                  style: const TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            ),
+                          ),
+
+                          const SizedBox(height: 100),
                         ],
                       ),
                     ),
                   ),
                 ],
               ),
+            ),
 
-              // Tutor overlay at bottom right
-              Positioned(
-                bottom: 30,
-                left: 16,
-                child: // Next button
-                    GestureDetector(
-                  onTap: _isTtsSpeaking ? null : _nextStep,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 300),
-                    curve: Curves.easeInOutCubic,
-                    width: 140,
-                    padding: const EdgeInsets.symmetric(
-                        vertical: 18, horizontal: 24),
-                    decoration: BoxDecoration(
-                      gradient: _isTtsSpeaking
-                          ? LinearGradient(
-                              colors: [
-                                currentStep.color.withValues(alpha: 0.5),
-                                currentStep.color.withValues(alpha: 0.4),
-                              ],
-                            )
-                          : LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                currentStep.color,
-                                currentStep.color.withValues(alpha: 0.8),
-                              ],
-                            ),
-                      borderRadius: BorderRadius.circular(25),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.3),
-                        width: 1.5,
-                      ),
-                      boxShadow: _isTtsSpeaking
-                          ? null
-                          : [
-                              BoxShadow(
-                                color: currentStep.color.withValues(alpha: 0.4),
-                                blurRadius: 20,
-                                offset: const Offset(0, 8),
-                                spreadRadius: 2,
-                              ),
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.1),
-                                blurRadius: 10,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                    ),
-                    child: Text(
-                      _currentStep < _steps.length - 1 ? l10n.next : l10n.start,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                        letterSpacing: 0.5,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                ),
+            // Tutor overlay at bottom right
+            Positioned(
+              bottom: 0,
+              right: 0,
+              child: ReadingTutor(
+                state: _tutorState,
+                message: _tutorMessage,
+                onTap: () {
+                  _speakCurrentStep();
+                },
               ),
-              Positioned(
-                bottom: 0,
-                right: 0,
-                child: ReadingTutor(
-                  state: _tutorState,
-                  message: _tutorMessage,
-                  onTap: () {
-                    // Replay current step
-                    _speakCurrentStep();
-                  },
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 
   Widget _buildColorExample() {
-    // Show appropriate example based on current step
     switch (_currentStep) {
-      case 1: // Current word (purple with underline)
+      case 1:
         return Text(
           'राम',
           style: TextStyle(
-            fontSize: 32,
+            fontSize: 28,
             fontWeight: FontWeight.bold,
             color: _steps[_currentStep].color,
             decoration: TextDecoration.underline,
@@ -510,34 +454,38 @@ class _TutorialScreenState extends State<TutorialScreen> {
             decorationThickness: 3,
           ),
         );
-      case 2: // While speaking (show progression)
+      case 2:
         return Wrap(
-          spacing: 16,
+          spacing: 12,
           alignment: WrapAlignment.center,
           children: [
-            _buildExampleWord('राम', const Color(0xFFEF4444), false),
-            const Icon(Icons.arrow_forward, size: 20, color: Color(0xFF94A3B8)),
-            _buildExampleWord('राम', const Color(0xFFF97316), false),
-            const Icon(Icons.arrow_forward, size: 20, color: Color(0xFF94A3B8)),
-            _buildExampleWord('राम', const Color(0xFF10B981), false),
+            _buildExampleWord('राम', AppDesign.accentRed, false),
+            const Icon(Icons.arrow_forward,
+                size: 18, color: AppDesign.textTertiary),
+            _buildExampleWord('राम', AppDesign.accentOrange, false),
+            const Icon(Icons.arrow_forward,
+                size: 18, color: AppDesign.textTertiary),
+            _buildExampleWord('राम', AppDesign.primaryGreen, false),
           ],
         );
-      case 3: // Correct (green)
+      case 3:
         return Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _buildExampleWord('राम', const Color(0xFF10B981), false),
+            _buildExampleWord('राम', AppDesign.primaryGreen, false),
             const SizedBox(width: 8),
-            const Icon(Icons.check_circle, color: Color(0xFF10B981), size: 28),
+            const Icon(Icons.check_circle,
+                color: AppDesign.primaryGreen, size: 26),
           ],
         );
-      case 4: // Help needed (red with question mark)
+      case 4:
         return Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _buildExampleWord('कठिन', const Color(0xFFEF4444), true),
+            _buildExampleWord('कठिन', AppDesign.accentRed, true),
             const SizedBox(width: 8),
-            const Icon(Icons.help_outline, color: Color(0xFFEF4444), size: 28),
+            const Icon(Icons.help_outline,
+                color: AppDesign.accentRed, size: 26),
           ],
         );
       default:
@@ -549,7 +497,7 @@ class _TutorialScreenState extends State<TutorialScreen> {
     return Text(
       word,
       style: TextStyle(
-        fontSize: 28,
+        fontSize: 24,
         fontWeight: FontWeight.bold,
         color: color,
         decoration:
@@ -560,14 +508,11 @@ class _TutorialScreenState extends State<TutorialScreen> {
     );
   }
 
-  Widget _buildHeader() {
-    final l10n = AppLocalizations.of(context)!;
-
+  Widget _buildHeader(AppLocalizations l10n) {
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(20, 60, 20, 10),
       child: Row(
         children: [
-          // Progress indicator
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -575,18 +520,18 @@ class _TutorialScreenState extends State<TutorialScreen> {
                 Text(
                   l10n.tutorial,
                   style: const TextStyle(
-                    fontSize: 16,
-                    color: Color(0xFF64748B),
-                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                    color: AppDesign.textSecondary,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
                 const SizedBox(height: 8),
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(8),
                   child: LinearProgressIndicator(
                     value: (_currentStep + 1) / _steps.length,
-                    minHeight: 8,
-                    backgroundColor: const Color(0xFFE2E8F0),
+                    minHeight: 6,
+                    backgroundColor: AppDesign.border,
                     valueColor: AlwaysStoppedAnimation<Color>(
                       _steps[_currentStep].color,
                     ),
@@ -597,25 +542,24 @@ class _TutorialScreenState extends State<TutorialScreen> {
                   '${_currentStep + 1} / ${_steps.length}',
                   style: const TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF94A3B8),
+                    color: AppDesign.textTertiary,
                   ),
                 ),
               ],
             ),
           ),
           const SizedBox(width: 16),
-
-          // Skip button
           TextButton(
             onPressed: _canSkip ? _skipToEnd : null,
             style: TextButton.styleFrom(
-              foregroundColor: const Color(0xFF64748B),
-              disabledForegroundColor: const Color(0xFFCBD5E1),
+              foregroundColor: AppDesign.textSecondary,
+              disabledForegroundColor:
+                  AppDesign.textTertiary.withValues(alpha: 0.5),
             ),
             child: Text(
               l10n.skip,
               style: const TextStyle(
-                fontSize: 16,
+                fontSize: 15,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -630,7 +574,7 @@ class _TutorialScreenState extends State<TutorialScreen> {
 class _TutorialStep {
   final String title;
   final String description;
-  final String message; // What the tutor says (TTS)
+  final String message;
   final IconData icon;
   final Color color;
 

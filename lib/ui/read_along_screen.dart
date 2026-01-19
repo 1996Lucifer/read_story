@@ -2,18 +2,21 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lottie/lottie.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:read_story/read_along_channel.dart';
 import 'package:read_story/tutor_state.dart';
 import 'package:read_story/util/extension.dart';
 
+import '../design_system.dart';
 import '../models/reading_mode.dart';
 import '../models/story.dart';
-import '../services/preferences_service.dart';
 import '../services/tts_service.dart';
 import '../services/tutor_message_service.dart';
+import '../services/user_stats_service.dart';
 import '../util/event_throttler.dart';
+import '../widgets/corner_blob.dart';
 import '../widgets/mic_indicator.dart';
 import '../widgets/reading_tutor.dart';
 import '../widgets/word_grid.dart';
@@ -148,13 +151,13 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
 
   // ================= SETUP =================
   void _setupTheme() {
+    // Clean white background matching new design
     _bg = const LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
       colors: [
+        Colors.white,
         Color(0xFFF8FAFC), // Slate 50
-        Color(0xFFEFF6FF), // Blue 50
-        Color(0xFFFAF5FF), // Purple 50
       ],
     );
   }
@@ -792,10 +795,11 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
     await _stop();
 
     // Update stats - save words read and increment stories completed
-    final prefs = PreferencesService();
+    // Uses UserStatsService for offline-first sync to Firebase
+    final statsService = UserStatsService();
     final correctWords = _scores.values.where((s) => s >= 0.7).length;
-    await prefs.incrementWordsRead(correctWords);
-    await prefs.incrementStoriesCompleted();
+    await statsService.incrementWordsRead(correctWords);
+    await statsService.incrementStoriesCompleted();
 
     // Story complete!
     _updateTutorState(
@@ -1333,50 +1337,66 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
   // ================= BUILD =================
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      onPopInvokedWithResult: (didPop, result) async {
-        // Stop TTS when user navigates back
-        if (didPop) {
-          await _ttsService.stop();
-        }
-      },
-      child: Scaffold(
-        body: Container(
-          decoration: BoxDecoration(gradient: _bg),
-          child: SafeArea(
-            child: Stack(
-              children: [
-                // Main content
-                Column(
-                  children: [
-                    _buildHeader(),
-                    // _buildProgressBar(),
-                    _buildMicIndicator(),
-                    Expanded(child: _buildWordGrid()),
-                    const SizedBox(height: 16),
-                  ],
-                ),
-                // Tutor overlay at bottom
-                Positioned(
-                  bottom: -10,
-                  right: -20,
-                  child: ReadingTutor(
-                    state: _tutorState,
-                    message: _tutorMessage,
-                    onTap: _onTutorTapped,
-                  ),
-                ),
-                // Loading indicator overlay
-                if (_isLoading)
-                  Container(
-                    color: Colors.black.withValues(alpha: 0.3),
-                    child: const Center(
-                      child: CircularProgressIndicator(
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                      ),
+    // Both Hindi and Sanskrit use purple theme
+    final accentColor = AppDesign.primaryPurple;
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: PopScope(
+        onPopInvokedWithResult: (didPop, result) async {
+          // Stop TTS when user navigates back
+          if (didPop) {
+            await _ttsService.stop();
+          }
+        },
+        child: Scaffold(
+          backgroundColor: Colors.white,
+          body: Container(
+            decoration: BoxDecoration(gradient: _bg),
+            child: ScreenBackground(
+              color: AppDesign.primaryPurple,
+              child: Stack(
+                children: [
+                  // Main content with SafeArea
+                  SafeArea(
+                    child: Stack(
+                      children: [
+                        // Main content
+                        Column(
+                          children: [
+                            _buildHeader(),
+                            // _buildProgressBar(),
+                            _buildMicIndicator(),
+                            Expanded(child: _buildWordGrid()),
+                            const SizedBox(height: 16),
+                          ],
+                        ),
+                        // Tutor overlay at bottom
+                        Positioned(
+                          bottom: -10,
+                          right: -20,
+                          child: ReadingTutor(
+                            state: _tutorState,
+                            message: _tutorMessage,
+                            onTap: _onTutorTapped,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-              ],
+                  // Loading indicator overlay
+                  if (_isLoading)
+                    Container(
+                      color: Colors.black.withValues(alpha: 0.3),
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(accentColor),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),

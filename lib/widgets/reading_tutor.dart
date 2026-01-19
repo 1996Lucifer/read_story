@@ -48,8 +48,8 @@ class ReadingTutor extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
-        width: 220,
-        height: 220,
+        width: 180,
+        height: 180,
         child: Lottie.asset(
           _animationForState(),
           fit: BoxFit.contain,

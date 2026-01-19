@@ -145,7 +145,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   icon: Icons.settings_rounded,
                   label: localizations?.settings ?? 'Settings',
                   index: 1,
-                  color: const Color(0xFF10B981),
+                  color: const Color(0xFF8B5CF6),
                 ),
               ],
             ),

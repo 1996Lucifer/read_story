@@ -2,6 +2,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/reading_mode.dart';
 
 /// Service to manage app preferences and persistent storage
+/// This service handles local storage only - sync is handled by UserStatsService
 class PreferencesService {
   static const String _keyTutorialCompleted = 'tutorial_completed';
   static const String _keyReadingMode = 'reading_mode';

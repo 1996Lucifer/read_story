@@ -15,6 +15,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "468258107242-6jbilt2ph8a6k04siu2abjcn0sf01hj2.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "codewebers.read_story",
+            "certificate_hash": "d649fab9adbc437fa050dcf68e1a44211cf67748"
+          }
+        },
+        {
           "client_id": "468258107242-qlb4cf23hvobffmcrfc8i7ufgs3edq7h.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {

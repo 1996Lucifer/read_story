@@ -57,7 +57,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'l10n/app_localizations.dart';
+import 'services/connectivity_service.dart';
 import 'services/language_service.dart';
+import 'services/user_stats_service.dart';
 import 'ui/splash_screen.dart';
 
 void main() async {
@@ -92,6 +94,8 @@ class ReadAlongApp extends StatefulWidget {
 
 class _ReadAlongAppState extends State<ReadAlongApp> {
   final LanguageService _languageService = LanguageService();
+  final ConnectivityService _connectivityService = ConnectivityService();
+  final UserStatsService _userStatsService = UserStatsService();
   Locale _locale = const Locale('hi'); // Default to Hindi
 
   @override
@@ -99,11 +103,14 @@ class _ReadAlongAppState extends State<ReadAlongApp> {
     super.initState();
     _loadLanguage();
     _languageService.addListener(_onLanguageChanged);
+    // Listen for connectivity changes to sync when coming online
+    _connectivityService.addListener(_onConnectivityChanged);
   }
 
   @override
   void dispose() {
     _languageService.removeListener(_onLanguageChanged);
+    _connectivityService.removeListener(_onConnectivityChanged);
     super.dispose();
   }
 
@@ -118,6 +125,14 @@ class _ReadAlongAppState extends State<ReadAlongApp> {
     setState(() {
       _locale = _languageService.currentLocale ?? const Locale('hi');
     });
+  }
+
+  /// When connectivity changes (online), sync pending operations to Firebase
+  void _onConnectivityChanged() {
+    if (_connectivityService.isOnline) {
+      print('📶 Back online - syncing pending changes');
+      _userStatsService.syncPendingToFirestore();
+    }
   }
 
   @override

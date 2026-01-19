@@ -44,5 +44,8 @@
   "beginner": "आरम्भकः",
   "intermediate": "मध्यमः",
   "advanced": "उन्नतः",
-  "words": "शब्दाः"
+  "words": "शब्दाः",
+  "welcome_back": "पुनः स्वागतम्",
+  "todays_stories": "अद्यतन-कथाः",
+  "all_stories": "सर्वाः कथाः"
 }

@@ -93,6 +93,11 @@ class AppLocalizations {
   String get intermediate => translate('intermediate');
   String get advanced => translate('advanced');
   String get words => translate('words');
+
+  // Story Selection Screen
+  String get welcomeBack => translate('welcome_back');
+  String get todaysStories => translate('todays_stories');
+  String get allStories => translate('all_stories');
 }
 
 class _AppLocalizationsDelegate

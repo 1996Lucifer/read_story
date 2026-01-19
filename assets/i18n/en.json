@@ -44,5 +44,8 @@
   "beginner": "Beginner",
   "intermediate": "Intermediate",
   "advanced": "Advanced",
-  "words": "words"
+  "words": "words",
+  "welcome_back": "Welcome Back",
+  "todays_stories": "Today's Stories",
+  "all_stories": "All Stories"
 }

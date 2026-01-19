@@ -10,6 +10,11 @@ class AppDesign {
   static const accentRed = Color(0xFFEF4444);
   static const accentYellow = Color(0xFFF59E0B);
 
+  // Light green variations (for the new design)
+  static const lightGreen = Color(0xFF4ADE80);
+  static const softGreen = Color(0xFFBBF7D0);
+  static const paleGreen = Color(0xFFDCFCE7);
+
   // Text colors
   static const textPrimary = Color(0xFF1E293B);
   static const textSecondary = Color(0xFF64748B);
@@ -20,6 +25,8 @@ class AppDesign {
   static const bgBlue = Color(0xFFEFF6FF);
   static const bgPurple = Color(0xFFFAF5FF);
   static const bgGray = Color(0xFFF1F5F9);
+  static const bgWhite = Color(0xFFFFFFFF);
+  static const bgGreen = Color(0xFFF0FDF4);
 
   // Border and divider colors
   static const border = Color(0xFFE2E8F0);
@@ -34,6 +41,16 @@ class AppDesign {
       bgSlate,
       bgBlue,
       bgPurple,
+    ],
+  );
+
+  /// Clean white background gradient (new modern style)
+  static const cleanBackgroundGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [
+      bgWhite,
+      bgSlate,
     ],
   );
 
@@ -160,6 +177,60 @@ class AppDesign {
   );
 
   // ================= COMPONENTS =================
+
+  /// Welcome header with personalized greeting (like "Mike, Welcome Back")
+  static Widget buildWelcomeHeader({
+    required String userName,
+    required String greeting,
+    Color nameColor = primaryGreen,
+  }) {
+    // Get first name only
+    final firstName = userName.split(' ').first;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // User name in accent color
+          Text(
+            '$firstName,',
+            style: TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.w800,
+              color: nameColor,
+              height: 1.2,
+            ),
+          ),
+          // Greeting text
+          Text(
+            greeting,
+            style: const TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.w800,
+              color: textPrimary,
+              height: 1.2,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Section title (like "Today's Stories")
+  static Widget buildSectionTitle(String title, {EdgeInsets? padding}) {
+    return Padding(
+      padding: padding ?? const EdgeInsets.fromLTRB(24, 24, 24, 16),
+      child: Text(
+        title,
+        style: const TextStyle(
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          color: textPrimary,
+        ),
+      ),
+    );
+  }
 
   /// Modern header with logo, title and subtitle
   static Widget buildModernHeader({
