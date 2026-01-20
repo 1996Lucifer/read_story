@@ -1,8 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../services/app_version_service.dart';
+import '../services/content_sync_config_service.dart';
+import '../services/preferences_service.dart';
+import '../services/story_service.dart';
+import '../widgets/app_version_popup.dart';
+import '../widgets/new_content_sync_popup.dart';
 import 'settings_screen.dart';
 import 'story_selection_screen.dart';
+import 'word_scramble_game_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -18,6 +25,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   final List<Widget> _screens = [
     const StorySelectionScreen(),
+    const WordScrambleGameScreen(),
     const SettingsScreen(),
   ];
 
@@ -33,6 +41,44 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       duration: const Duration(milliseconds: 400),
     );
     _fabAnimationController.forward();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showPendingPopups());
+  }
+
+  Future<void> _showPendingPopups() async {
+    if (!mounted) return;
+    final optionalInfo = AppVersionService.pendingOptionalUpdateInfo;
+    if (optionalInfo != null) {
+      AppVersionService.pendingOptionalUpdateInfo = null;
+      await AppVersionPopup.show(
+        context,
+        info: optionalInfo,
+        onDismiss: () {
+          if (!mounted) return;
+          _showNewContentPopupIfNeeded();
+        },
+      );
+    } else {
+      await _showNewContentPopupIfNeeded();
+    }
+  }
+
+  /// Shows the "new stories and game words synced" popup only when enabled by
+  /// Remote Config (content_sync_config), user preference (Settings), and when
+  /// StoryService actually had new content (lastFetchActivated). Consumes
+  /// lastFetchActivated in all cases so it is not shown again.
+  Future<void> _showNewContentPopupIfNeeded() async {
+    if (!mounted) return;
+    final fromRemote =
+        ContentSyncConfigService.getShowSyncPopupFromRemoteConfig();
+    final fromUser = await PreferencesService().getShowSyncPopup();
+    if (!mounted) return;
+    if (!fromRemote || !fromUser) {
+      StoryService.consumeLastFetchActivated();
+      return;
+    }
+    if (!StoryService.consumeLastFetchActivated()) return;
+    if (!mounted) return;
+    await NewContentSyncPopup.show(context);
   }
 
   @override
@@ -96,8 +142,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   Widget _buildFloatingNavBar(AppLocalizations? localizations) {
+    final bottomPadding = MediaQuery.of(context).viewPadding.bottom;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 20, left: 24, right: 24),
+      padding: EdgeInsets.only(bottom: 20 + bottomPadding, left: 24, right: 24),
       child: Container(
         height: 65,
         decoration: BoxDecoration(
@@ -130,6 +177,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         ),
         child: SafeArea(
           top: false,
+          bottom: false,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Row(
@@ -142,9 +190,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   color: const Color(0xFF8B5CF6),
                 ),
                 _buildNavItem(
+                  icon: Icons.games_rounded,
+                  label: localizations?.game ?? 'Game',
+                  index: 1,
+                  color: const Color(0xFF8B5CF6),
+                ),
+                _buildNavItem(
                   icon: Icons.settings_rounded,
                   label: localizations?.settings ?? 'Settings',
-                  index: 1,
+                  index: 2,
                   color: const Color(0xFF8B5CF6),
                 ),
               ],
@@ -163,7 +217,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }) {
     final isSelected = _currentIndex == index;
 
-    return Expanded(
+    return Flexible(
+      flex: isSelected ? 2 : 1,
       child: GestureDetector(
         onTap: () => _onTabTapped(index),
         behavior: HitTestBehavior.opaque,
@@ -219,20 +274,20 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 curve: Curves.easeInOutCubic,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (isSelected) ...[
-                      const SizedBox(width: 8),
-                      Text(
-                        label,
-                        style: TextStyle(
-                          color: color,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.3,
-                        ),
-                      ),
-                    ],
-                  ],
+                  children: isSelected
+                      ? [
+                          const SizedBox(width: 8),
+                          Text(
+                            label,
+                            style: TextStyle(
+                              color: color,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                        ]
+                      : [const SizedBox.shrink()],
                 ),
               ),
             ],

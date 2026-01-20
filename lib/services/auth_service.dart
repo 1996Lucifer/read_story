@@ -77,4 +77,49 @@ class AuthService {
 
   /// Get user ID
   String? get uid => _auth.currentUser?.uid;
+
+  /// Delete user account permanently
+  /// This deletes the Firebase Auth account
+  /// Note: User may need to re-authenticate if the sign-in is old
+  Future<void> deleteAccount() async {
+    try {
+      final user = _auth.currentUser;
+      if (user == null) {
+        throw Exception('No user logged in');
+      }
+
+      // Sign out from Google first
+      await _googleSignIn.signOut();
+
+      // Delete the Firebase Auth account
+      await user.delete();
+
+      print('✅ Account deleted successfully');
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'requires-recent-login') {
+        // User needs to re-authenticate
+        print('⚠️ Requires recent login - re-authenticating...');
+        // Try to re-authenticate with Google
+        final googleUser = await _googleSignIn.signIn();
+        if (googleUser != null) {
+          final googleAuth = await googleUser.authentication;
+          final credential = GoogleAuthProvider.credential(
+            accessToken: googleAuth.accessToken,
+            idToken: googleAuth.idToken,
+          );
+          await _auth.currentUser?.reauthenticateWithCredential(credential);
+          await _auth.currentUser?.delete();
+          await _googleSignIn.signOut();
+          print('✅ Account deleted after re-authentication');
+        } else {
+          rethrow;
+        }
+      } else {
+        rethrow;
+      }
+    } catch (e) {
+      print('❌ Delete account error: $e');
+      rethrow;
+    }
+  }
 }

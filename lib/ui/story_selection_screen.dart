@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:read_story/widgets/corner_blob.dart';
 
 import '../design_system.dart';
 import '../l10n/app_localizations.dart';
@@ -7,7 +8,7 @@ import '../services/auth_service.dart';
 import '../services/language_service.dart';
 import '../services/preferences_service.dart';
 import '../services/story_service.dart';
-import '../widgets/corner_blob.dart';
+import '../services/user_stats_service.dart';
 import 'read_along_screen.dart';
 
 /// Beautiful story selection screen that shows stories based on selected language
@@ -21,9 +22,11 @@ class StorySelectionScreen extends StatefulWidget {
 class _StorySelectionScreenState extends State<StorySelectionScreen> {
   final LanguageService _languageService = LanguageService();
   final AuthService _authService = AuthService();
+  final UserStatsService _userStatsService = UserStatsService();
   StoryLanguage _selectedLanguage = StoryLanguage.hindi;
-  StoryDifficulty? _selectedDifficulty;
   List<Story> _allStories = [];
+  List<Story> _continueReadingStories = [];
+  Map<String, int> _storyStars = {};
   bool _isLoading = true;
 
   @override
@@ -31,10 +34,18 @@ class _StorySelectionScreenState extends State<StorySelectionScreen> {
     super.initState();
     _loadStories();
     _loadLanguage();
+    _loadContinueReadingStories();
+    _loadStoryStars();
     _languageService.addListener(_onLanguageChanged);
   }
 
+  Future<void> _loadStoryStars() async {
+    final map = await _userStatsService.getStoryStarsMap();
+    if (mounted) setState(() => _storyStars = map);
+  }
+
   void _loadStories() {
+    print('🎨 _loadStories called. Initialized: ${StoryService.isInitialized}');
     // Use pre-loaded stories from splash screen (no async needed)
     if (StoryService.isInitialized) {
       setState(() {
@@ -76,6 +87,38 @@ class _StorySelectionScreenState extends State<StorySelectionScreen> {
     });
   }
 
+  Future<void> _loadContinueReadingStories() async {
+    final recentStories = await _userStatsService.getRecentStories();
+    print(
+        '🎨 Recent stories loaded from stats service: ${recentStories.length}');
+
+    // Get last 5 recently read stories (both completed and incomplete)
+    final recentStoryIds =
+        recentStories.take(5).map((s) => s['storyId'] as String).toList();
+
+    if (recentStoryIds.isEmpty) return;
+
+    // Wait for stories to be loaded
+    if (_allStories.isEmpty && StoryService.isInitialized) {
+      _allStories = StoryService.preloadedStories;
+    }
+
+    // Map story IDs to actual Story objects
+    final continueStories = <Story>[];
+    for (final storyId in recentStoryIds) {
+      final story = _allStories.where((s) => s.id == storyId).firstOrNull;
+      if (story != null) {
+        continueStories.add(story);
+      }
+    }
+
+    if (mounted) {
+      setState(() {
+        _continueReadingStories = continueStories;
+      });
+    }
+  }
+
   void _onLanguageChanged() {
     final locale = _languageService.currentLocale;
     if (locale != null) {
@@ -89,23 +132,19 @@ class _StorySelectionScreenState extends State<StorySelectionScreen> {
     return languageCode == 'sa' ? StoryLanguage.sanskrit : StoryLanguage.hindi;
   }
 
-  List<Story> get _filteredStories {
-    var stories =
-        _allStories.where((s) => s.language == _selectedLanguage).toList();
-    if (_selectedDifficulty != null) {
-      stories =
-          stories.where((s) => s.difficulty == _selectedDifficulty).toList();
-    }
-    return stories;
+  List<Story> get _storiesForLanguage {
+    return _allStories.where((s) => s.language == _selectedLanguage).toList();
   }
 
-  List<Story> get _featuredStories {
-    // Get first 3-4 stories as featured for horizontal scroll
-    return _allStories
-        .where((s) => s.language == _selectedLanguage)
-        .take(4)
+  List<Story> _storiesByDifficulty(StoryDifficulty difficulty) {
+    return _storiesForLanguage
+        .where((s) => s.difficulty == difficulty)
         .toList();
   }
+
+  List<Story> get _continueStories => _continueReadingStories;
+
+  bool get _hasContinueReadingStories => _continueReadingStories.isNotEmpty;
 
   String get _userName {
     return _authService.displayName ?? 'Reader';
@@ -127,7 +166,7 @@ class _StorySelectionScreenState extends State<StorySelectionScreen> {
               // Welcome header
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 60),
+                  padding: const EdgeInsets.only(top: 20),
                   child: AppDesign.buildWelcomeHeader(
                     userName: _userName,
                     greeting: l10n.welcomeBack,
@@ -136,48 +175,43 @@ class _StorySelectionScreenState extends State<StorySelectionScreen> {
                 ),
               ),
 
-              // Today's Stories section
-              SliverToBoxAdapter(
-                child: AppDesign.buildSectionTitle(l10n.todaysStories),
-              ),
-
-              // Horizontal story cards
-              SliverToBoxAdapter(
-                child: _isLoading
-                    ? const SizedBox(
-                        height: 230,
-                        child: Center(child: CircularProgressIndicator()),
-                      )
-                    : _buildFeaturedStories(l10n),
-              ),
-
-              // All Stories section with filter
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 32, 24, 8),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        l10n.allStories,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          color: AppDesign.textPrimary,
-                        ),
-                      ),
-                      _buildFilterDropdown(l10n, accentColor),
-                    ],
-                  ),
+              // Continue Reading section (only shown if there are recent stories)
+              if (_hasContinueReadingStories) ...[
+                SliverToBoxAdapter(
+                  child: AppDesign.buildSectionTitle(l10n.continueReading),
                 ),
+
+                // Horizontal story cards
+                SliverToBoxAdapter(
+                  child: _buildFeaturedStories(l10n),
+                ),
+              ],
+
+              // Beginner stories section
+              ..._buildDifficultySection(
+                StoryDifficulty.beginner,
+                l10n.beginner,
+                l10n,
               ),
 
-              // Story grid
-              _buildStoryGrid(l10n),
+              // Intermediate stories section
+              ..._buildDifficultySection(
+                StoryDifficulty.intermediate,
+                l10n.intermediate,
+                l10n,
+              ),
+
+              // Advanced stories section
+              ..._buildDifficultySection(
+                StoryDifficulty.advanced,
+                l10n.advanced,
+                l10n,
+              ),
 
               // Bottom padding for nav bar
-              const SliverToBoxAdapter(
-                child: SizedBox(height: 100),
+              SliverToBoxAdapter(
+                child: SizedBox(
+                    height: 100 + MediaQuery.of(context).viewPadding.bottom),
               ),
             ],
           ),
@@ -187,11 +221,11 @@ class _StorySelectionScreenState extends State<StorySelectionScreen> {
   }
 
   Widget _buildFeaturedStories(AppLocalizations l10n) {
-    final stories = _featuredStories;
+    final stories = _continueStories;
     final accentColor = AppDesign.primaryPurple;
 
     return SizedBox(
-      height: 230,
+      height: 170,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
@@ -210,21 +244,20 @@ class _StorySelectionScreenState extends State<StorySelectionScreen> {
     return GestureDetector(
       onTap: () => _navigateToStory(story),
       child: Container(
-        width: 165,
-        height: 220,
+        width: 160,
         margin: const EdgeInsets.only(right: 16),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(20),
           boxShadow: [
             BoxShadow(
               color: accentColor.withValues(alpha: 0.2),
-              blurRadius: 20,
-              offset: const Offset(0, 10),
+              blurRadius: 15,
+              offset: const Offset(0, 5),
             ),
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(20),
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -245,11 +278,11 @@ class _StorySelectionScreenState extends State<StorySelectionScreen> {
 
               // Pattern overlay
               Positioned(
-                right: -20,
-                top: -20,
+                right: -15,
+                top: -15,
                 child: Container(
-                  width: 100,
-                  height: 100,
+                  width: 70,
+                  height: 70,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: Colors.white.withValues(alpha: 0.1),
@@ -259,7 +292,7 @@ class _StorySelectionScreenState extends State<StorySelectionScreen> {
 
               // Content
               Padding(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -290,21 +323,27 @@ class _StorySelectionScreenState extends State<StorySelectionScreen> {
                       story.title,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 16,
+                        fontSize: 14,
                         fontWeight: FontWeight.bold,
                         height: 1.2,
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 8),
+                    _buildStarsRow(
+                      _storyStars[story.id],
+                      size: 12,
+                      earnedColor: const Color(0xFFFFA000),
+                      unearnedColor: Colors.white38,
+                    ),
+                    const SizedBox(height: 6),
 
                     // Word count and play indicator
                     Row(
                       children: [
                         Icon(
                           Icons.text_fields_rounded,
-                          size: 14,
+                          size: 12,
                           color: Colors.white.withValues(alpha: 0.8),
                         ),
                         const SizedBox(width: 4),
@@ -312,7 +351,7 @@ class _StorySelectionScreenState extends State<StorySelectionScreen> {
                           '${story.wordCount} ${l10n.words}',
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: 0.8),
-                            fontSize: 12,
+                            fontSize: 11,
                           ),
                         ),
                         const Spacer(),
@@ -325,7 +364,7 @@ class _StorySelectionScreenState extends State<StorySelectionScreen> {
                           child: const Icon(
                             Icons.play_arrow_rounded,
                             color: Colors.white,
-                            size: 16,
+                            size: 14,
                           ),
                         ),
                       ],
@@ -340,131 +379,43 @@ class _StorySelectionScreenState extends State<StorySelectionScreen> {
     );
   }
 
-  Widget _buildFilterDropdown(AppLocalizations l10n, Color accentColor) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: accentColor.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: accentColor.withValues(alpha: 0.3),
-        ),
+  List<Widget> _buildDifficultySection(
+    StoryDifficulty difficulty,
+    String title,
+    AppLocalizations l10n,
+  ) {
+    final stories = _storiesByDifficulty(difficulty);
+    if (stories.isEmpty) return [];
+
+    return [
+      SliverToBoxAdapter(
+        child: AppDesign.buildSectionTitle(title),
       ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<StoryDifficulty?>(
-          value: _selectedDifficulty,
-          icon: Icon(Icons.keyboard_arrow_down, color: accentColor, size: 20),
-          isDense: true,
-          style: TextStyle(
-            color: accentColor,
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
+      SliverToBoxAdapter(
+        child: SizedBox(
+          height: 170,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            itemCount: stories.length,
+            itemBuilder: (context, index) {
+              return _buildHorizontalStoryCard(stories[index], l10n);
+            },
           ),
-          dropdownColor: AppDesign.bgWhite,
-          items: [
-            DropdownMenuItem(
-              value: null,
-              child: Text(l10n.all),
-            ),
-            DropdownMenuItem(
-              value: StoryDifficulty.beginner,
-              child: Text(l10n.beginner),
-            ),
-            DropdownMenuItem(
-              value: StoryDifficulty.intermediate,
-              child: Text(l10n.intermediate),
-            ),
-            DropdownMenuItem(
-              value: StoryDifficulty.advanced,
-              child: Text(l10n.advanced),
-            ),
-          ],
-          onChanged: (value) {
-            setState(() => _selectedDifficulty = value);
-          },
         ),
       ),
-    );
+    ];
   }
 
-  Widget _buildStoryGrid(AppLocalizations l10n) {
-    if (_isLoading) {
-      return const SliverToBoxAdapter(
-        child: Padding(
-          padding: EdgeInsets.all(40),
-          child: Center(child: CircularProgressIndicator()),
-        ),
-      );
-    }
-
-    final stories = _filteredStories;
+  Widget _buildHorizontalStoryCard(Story story, AppLocalizations l10n) {
     final accentColor = AppDesign.primaryPurple;
 
-    if (stories.isEmpty) {
-      return SliverToBoxAdapter(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: accentColor.withValues(alpha: 0.1),
-              ),
-              child: Icon(
-                Icons.auto_stories_outlined,
-                size: 48,
-                color: accentColor.withValues(alpha: 0.6),
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'No stories found',
-              style: TextStyle(
-                color: AppDesign.textSecondary,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      sliver: SliverGrid(
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          childAspectRatio: 0.78,
-          crossAxisSpacing: 16,
-          mainAxisSpacing: 16,
-        ),
-        delegate: SliverChildBuilderDelegate(
-          (context, index) => _buildStoryCard(stories[index], index, l10n),
-          childCount: stories.length,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStoryCard(Story story, int index, AppLocalizations l10n) {
-    final accentColor = AppDesign.primaryPurple;
-
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.0, end: 1.0),
-      duration: Duration(milliseconds: 400 + (index * 80)),
-      curve: Curves.easeOutCubic,
-      builder: (context, value, child) {
-        return Transform.translate(
-          offset: Offset(0, 30 * (1 - value)),
-          child: Opacity(
-            opacity: value,
-            child: child,
-          ),
-        );
-      },
+    return GestureDetector(
+      onTap: () => _navigateToStory(story),
       child: Container(
+        width: 160,
+        margin: const EdgeInsets.only(right: 16),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(20),
@@ -480,135 +431,140 @@ class _StorySelectionScreenState extends State<StorySelectionScreen> {
             ),
           ],
         ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(20),
-            splashColor: accentColor.withValues(alpha: 0.1),
-            onTap: () => _navigateToStory(story),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Difficulty badge
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: Color(story.difficultyColor).withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: Color(story.difficultyColor),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      _getDifficultyLabel(story.difficulty, l10n),
+                      style: TextStyle(
+                        color: Color(story.difficultyColor),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+
+              // Title
+              Expanded(
+                child: Text(
+                  story.title,
+                  style: const TextStyle(
+                    color: AppDesign.textPrimary,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    height: 1.3,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+
+              // Stars
+              _buildStarsRow(_storyStars[story.id], size: 14),
+              const SizedBox(height: 8),
+
+              // Bottom row with word count and play button
+              Row(
                 children: [
-                  // Difficulty badge
+                  const Icon(
+                    Icons.text_fields_rounded,
+                    size: 12,
+                    color: AppDesign.textTertiary,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${story.wordCount} ${l10n.words}',
+                    style: const TextStyle(
+                      color: AppDesign.textTertiary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const Spacer(),
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
+                    padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color:
-                          Color(story.difficultyColor).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: Color(story.difficultyColor),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          _getDifficultyLabel(story.difficulty, l10n),
-                          style: TextStyle(
-                            color: Color(story.difficultyColor),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
+                      gradient: LinearGradient(
+                        colors: [
+                          accentColor,
+                          accentColor.withValues(alpha: 0.8),
+                        ],
+                      ),
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: accentColor.withValues(alpha: 0.3),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
                         ),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Title
-                  Expanded(
-                    child: Text(
-                      story.title,
-                      style: const TextStyle(
-                        color: AppDesign.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        height: 1.3,
-                      ),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
+                    child: const Icon(
+                      Icons.play_arrow_rounded,
+                      color: Colors.white,
+                      size: 14,
                     ),
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  // Bottom row with word count and play button
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppDesign.bgGray,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.text_fields_rounded,
-                              size: 12,
-                              color: AppDesign.textTertiary,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              '${story.wordCount} ${l10n.words}',
-                              style: const TextStyle(
-                                color: AppDesign.textTertiary,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              accentColor,
-                              accentColor.withValues(alpha: 0.8),
-                            ],
-                          ),
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: accentColor.withValues(alpha: 0.3),
-                              blurRadius: 8,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: const Icon(
-                          Icons.play_arrow_rounded,
-                          color: Colors.white,
-                          size: 18,
-                        ),
-                      ),
-                    ],
                   ),
                 ],
               ),
-            ),
+            ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildStarsRow(int? stars,
+      {double size = 14, Color? earnedColor, Color? unearnedColor}) {
+    final earned = earnedColor ?? const Color(0xFFFFA000);
+    final unearned =
+        unearnedColor ?? AppDesign.textTertiary.withValues(alpha: 0.5);
+    if (stars == null || stars < 1) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: List.generate(
+            3,
+            (_) =>
+                Icon(Icons.star_outline_rounded, size: size, color: unearned)),
+      );
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: List.generate(3, (i) {
+        final isEarned = i < stars;
+        return Icon(
+          isEarned ? Icons.star_rounded : Icons.star_outline_rounded,
+          size: size,
+          color: isEarned ? earned : unearned,
+        );
+      }),
     );
   }
 
@@ -630,13 +586,15 @@ class _StorySelectionScreenState extends State<StorySelectionScreen> {
 
     if (!mounted) return;
 
-    Navigator.push(
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) =>
             ReadAlongScreen(story: story, readingMode: readingMode),
       ),
     );
+    // Refresh stars when returning (user may have completed the story)
+    if (mounted) _loadStoryStars();
   }
 
   @override

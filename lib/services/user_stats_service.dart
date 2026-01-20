@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -22,12 +25,24 @@ class UserStatsService {
 
   // Local preference keys
   static const String _keyTotalWordsRead = 'total_words_read';
+  static const String _keyHindiWordsRead = 'hindi_words_read';
+  static const String _keySanskritWordsRead = 'sanskrit_words_read';
   static const String _keyTotalStoriesCompleted = 'total_stories_completed';
+  static const String _keyHindiStoriesCompleted = 'hindi_stories_completed';
+  static const String _keySanskritStoriesCompleted =
+      'sanskrit_stories_completed';
   static const String _keyStreakDays = 'streak_days';
+  static const String _keyHindiStreakDays = 'hindi_streak_days';
+  static const String _keySanskritStreakDays = 'sanskrit_streak_days';
   static const String _keyLastReadDate = 'last_read_date';
+  static const String _keyHindiLastReadDate = 'hindi_last_read_date';
+  static const String _keySanskritLastReadDate = 'sanskrit_last_read_date';
   static const String _keyLanguage = 'selected_language';
   static const String _keyReadingMode = 'reading_mode';
   static const String _keyTutorialCompleted = 'tutorial_completed';
+  static const String _keyRecentStories = 'recent_stories';
+  static const String _keyReadingProgress = 'reading_progress';
+  static const String _keyStoryStars = 'story_stars';
 
   /// Get reference to user document
   DocumentReference<Map<String, dynamic>>? get _userDoc {
@@ -48,20 +63,36 @@ class UserStatsService {
 
     try {
       final prefs = await SharedPreferences.getInstance();
+      print('👤 initializeUser: Checking Firestore doc...');
       final doc = await _userDoc!.get();
 
       if (!doc.exists) {
+        print('👤 initializeUser: Doc does not exist, creating new default...');
         // Get current local preferences
         final language = prefs.getString(_keyLanguage) ?? 'hi';
         final readingMode = prefs.getString(_keyReadingMode) ?? 'sentence';
         final tutorialCompleted = prefs.getBool(_keyTutorialCompleted) ?? false;
         final totalWordsRead = prefs.getInt(_keyTotalWordsRead) ?? 0;
-        final totalStoriesCompleted = prefs.getInt(_keyTotalStoriesCompleted) ?? 0;
+        final totalStoriesCompleted =
+            prefs.getInt(_keyTotalStoriesCompleted) ?? 0;
         final streakDays = prefs.getInt(_keyStreakDays) ?? 0;
         final lastReadDate = prefs.getString(_keyLastReadDate);
 
+        // Get language-specific counts
+        final hindiWords = prefs.getInt(_keyHindiWordsRead) ?? 0;
+        final sanskritWords = prefs.getInt(_keySanskritWordsRead) ?? 0;
+        final hindiStories = prefs.getInt(_keyHindiStoriesCompleted) ?? 0;
+        final sanskritStories = prefs.getInt(_keySanskritStoriesCompleted) ?? 0;
+        final hindiStreak = prefs.getInt(_keyHindiStreakDays) ?? 0;
+        final sanskritStreak = prefs.getInt(_keySanskritStreakDays) ?? 0;
+        final hindiLastRead = prefs.getString(_keyHindiLastReadDate);
+        final sanskritLastRead = prefs.getString(_keySanskritLastReadDate);
+        final recentStoriesJson = prefs.getString(_keyRecentStories);
+        final progressJson = prefs.getString(_keyReadingProgress);
+        final storyStarsJson = prefs.getString(_keyStoryStars);
+
         // Create new user document with all data
-        await _userDoc!.set({
+        final userData = {
           'email': _authService.email,
           'displayName': _authService.displayName,
           'photoUrl': _authService.photoUrl,
@@ -69,14 +100,35 @@ class UserStatsService {
           'readingMode': readingMode,
           'tutorialCompleted': tutorialCompleted,
           'totalWordsRead': totalWordsRead,
+          'hindiWordsRead': hindiWords,
+          'sanskritWordsRead': sanskritWords,
           'totalStoriesCompleted': totalStoriesCompleted,
+          'hindiStoriesCompleted': hindiStories,
+          'sanskritStoriesCompleted': sanskritStories,
           'streakDays': streakDays,
+          'hindiStreakDays': hindiStreak,
+          'sanskritStreakDays': sanskritStreak,
           'lastReadDate': lastReadDate,
+          'hindiLastReadDate': hindiLastRead,
+          'sanskritLastReadDate': sanskritLastRead,
           'createdAt': FieldValue.serverTimestamp(),
           'updatedAt': FieldValue.serverTimestamp(),
-        });
-        print('✅ User document created in Firestore');
+        };
+
+        if (recentStoriesJson != null) {
+          userData['recentStories'] = jsonDecode(recentStoriesJson);
+        }
+        if (progressJson != null) {
+          userData['readingProgress'] = jsonDecode(progressJson);
+        }
+        if (storyStarsJson != null) {
+          userData['storyStars'] = jsonDecode(storyStarsJson);
+        }
+
+        await _userDoc!.set(userData);
+        print('✅ User document created in Firestore with defaults');
       } else {
+        print('👤 initializeUser: Doc exists, updating profile info only.');
         // Only update profile info (minimal write)
         await _userDoc!.update({
           'email': _authService.email,
@@ -86,10 +138,9 @@ class UserStatsService {
         });
         print('✅ User profile updated');
       }
-
-      await _syncQueue.updateLastSyncTime();
-    } catch (e) {
+    } catch (e, stack) {
       print('⚠️ Failed to initialize user: $e');
+      print(stack);
     }
   }
 
@@ -113,7 +164,10 @@ class UserStatsService {
 
     try {
       final doc = await _userDoc!.get();
-      if (!doc.exists) return;
+      if (!doc.exists) {
+        print('⚠️ smartSyncFromFirestore: User doc does not exist!');
+        return;
+      }
 
       final data = doc.data()!;
       final prefs = await SharedPreferences.getInstance();
@@ -125,10 +179,71 @@ class UserStatsService {
         await prefs.setInt(_keyTotalWordsRead, firestoreWords);
       }
 
+      // Sync language-specific word counts - only if Firestore has higher values
+      final localHindiWords = prefs.getInt(_keyHindiWordsRead) ?? 0;
+      final firestoreHindiWords = data['hindiWordsRead'] ?? 0;
+      if (firestoreHindiWords > localHindiWords) {
+        await prefs.setInt(_keyHindiWordsRead, firestoreHindiWords);
+      }
+
+      final localSanskritWords = prefs.getInt(_keySanskritWordsRead) ?? 0;
+      final firestoreSanskritWords = data['sanskritWordsRead'] ?? 0;
+      if (firestoreSanskritWords > localSanskritWords) {
+        await prefs.setInt(_keySanskritWordsRead, firestoreSanskritWords);
+      }
+
+      // Sync recent stories
+      if (data['recentStories'] != null) {
+        await prefs.setString(
+            _keyRecentStories, jsonEncode(data['recentStories']));
+      }
+
+      // Sync reading progress
+      if (data['readingProgress'] != null) {
+        await prefs.setString(
+            _keyReadingProgress, jsonEncode(data['readingProgress']));
+      }
+
+      // Merge story stars (take max per story so we never lose earned stars)
+      if (data['storyStars'] != null) {
+        final firestoreStars = data['storyStars'] as Map<String, dynamic>?;
+        if (firestoreStars != null && firestoreStars.isNotEmpty) {
+          final localJson = prefs.getString(_keyStoryStars);
+          Map<String, dynamic> local = {};
+          if (localJson != null) {
+            try {
+              local = jsonDecode(localJson) as Map<String, dynamic>;
+            } catch (_) {}
+          }
+          final merged = <String, int>{};
+          for (final k in {...local.keys, ...firestoreStars.keys}) {
+            final a = (local[k] as num?)?.toInt() ?? 0;
+            final b = (firestoreStars[k] as num?)?.toInt() ?? 0;
+            merged[k] = a > b ? a : b;
+          }
+          await prefs.setString(_keyStoryStars, jsonEncode(merged));
+        }
+      }
+
       final localStories = prefs.getInt(_keyTotalStoriesCompleted) ?? 0;
       final firestoreStories = data['totalStoriesCompleted'] ?? 0;
       if (firestoreStories > localStories) {
         await prefs.setInt(_keyTotalStoriesCompleted, firestoreStories);
+      }
+
+      // Sync language-specific stories - only if Firestore has higher values
+      final localHindiStories = prefs.getInt(_keyHindiStoriesCompleted) ?? 0;
+      final firestoreHindiStories = data['hindiStoriesCompleted'] ?? 0;
+      if (firestoreHindiStories > localHindiStories) {
+        await prefs.setInt(_keyHindiStoriesCompleted, firestoreHindiStories);
+      }
+
+      final localSanskritStories =
+          prefs.getInt(_keySanskritStoriesCompleted) ?? 0;
+      final firestoreSanskritStories = data['sanskritStoriesCompleted'] ?? 0;
+      if (firestoreSanskritStories > localSanskritStories) {
+        await prefs.setInt(
+            _keySanskritStoriesCompleted, firestoreSanskritStories);
       }
 
       final localStreak = prefs.getInt(_keyStreakDays) ?? 0;
@@ -137,8 +252,30 @@ class UserStatsService {
         await prefs.setInt(_keyStreakDays, firestoreStreak);
       }
 
+      // Sync language-specific streaks - only if Firestore has higher values
+      final localHindiStreak = prefs.getInt(_keyHindiStreakDays) ?? 0;
+      final firestoreHindiStreak = data['hindiStreakDays'] ?? 0;
+      if (firestoreHindiStreak > localHindiStreak) {
+        await prefs.setInt(_keyHindiStreakDays, firestoreHindiStreak);
+      }
+
+      final localSanskritStreak = prefs.getInt(_keySanskritStreakDays) ?? 0;
+      final firestoreSanskritStreak = data['sanskritStreakDays'] ?? 0;
+      if (firestoreSanskritStreak > localSanskritStreak) {
+        await prefs.setInt(_keySanskritStreakDays, firestoreSanskritStreak);
+      }
+
       if (data['lastReadDate'] != null) {
         await prefs.setString(_keyLastReadDate, data['lastReadDate']);
+      }
+
+      // Sync language-specific last read dates
+      if (data['hindiLastReadDate'] != null) {
+        await prefs.setString(_keyHindiLastReadDate, data['hindiLastReadDate']);
+      }
+      if (data['sanskritLastReadDate'] != null) {
+        await prefs.setString(
+            _keySanskritLastReadDate, data['sanskritLastReadDate']);
       }
 
       // Sync preferences from cloud
@@ -191,7 +328,28 @@ class UserStatsService {
       updates['lastReadDate'] = prefs.getString(_keyLastReadDate);
       updates['language'] = prefs.getString(_keyLanguage) ?? 'hi';
       updates['readingMode'] = prefs.getString(_keyReadingMode) ?? 'sentence';
-      updates['tutorialCompleted'] = prefs.getBool(_keyTutorialCompleted) ?? false;
+      updates['tutorialCompleted'] =
+          prefs.getBool(_keyTutorialCompleted) ?? false;
+
+      // Sync language-specific word counts
+      updates['hindiWordsRead'] = prefs.getInt(_keyHindiWordsRead) ?? 0;
+      updates['sanskritWordsRead'] = prefs.getInt(_keySanskritWordsRead) ?? 0;
+
+      // Sync recent stories and progress
+      final recentStoriesJson = prefs.getString(_keyRecentStories);
+      if (recentStoriesJson != null) {
+        updates['recentStories'] = jsonDecode(recentStoriesJson);
+      }
+      final progressJson = prefs.getString(_keyReadingProgress);
+      if (progressJson != null) {
+        updates['readingProgress'] = jsonDecode(progressJson);
+      }
+      final storyStarsJson = prefs.getString(_keyStoryStars);
+      if (storyStarsJson != null) {
+        try {
+          updates['storyStars'] = jsonDecode(storyStarsJson);
+        } catch (_) {}
+      }
 
       await _userDoc!.update(updates);
 
@@ -208,48 +366,369 @@ class UserStatsService {
   }
 
   /// Increment words read - local first, then queue for sync
-  Future<void> incrementWordsRead(int count) async {
+  /// [language] should be 'hindi' or 'sanskrit'
+  Future<void> incrementWordsRead(int count, {String? language}) async {
     // Always update local immediately
     final prefs = await SharedPreferences.getInstance();
     final current = prefs.getInt(_keyTotalWordsRead) ?? 0;
     await prefs.setInt(_keyTotalWordsRead, current + count);
 
-    if (_connectivity.isOnline && _userDoc != null) {
-      // Online: sync immediately (fire and forget)
-      try {
-        await _userDoc!.update({
-          'totalWordsRead': FieldValue.increment(count),
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-      } catch (e) {
-        // Failed to sync - queue for later
-        await _syncQueue.queueWordsIncrement(count);
+    // Track language-specific counts
+    if (language != null) {
+      if (language == 'hindi' || language == 'hi') {
+        final currentHindi = prefs.getInt(_keyHindiWordsRead) ?? 0;
+        await prefs.setInt(_keyHindiWordsRead, currentHindi + count);
+      } else if (language == 'sanskrit' || language == 'sa') {
+        final currentSanskrit = prefs.getInt(_keySanskritWordsRead) ?? 0;
+        await prefs.setInt(_keySanskritWordsRead, currentSanskrit + count);
       }
-    } else {
-      // Offline: queue for later
-      await _syncQueue.queueWordsIncrement(count);
+    }
+
+    // Batch update to Firebase (minimize operations)
+    await _batchUpdateStats();
+  }
+
+  /// Track story reading - adds to recent stories and updates progress
+  /// [storyId] - story identifier
+  /// [language] - 'hindi' or 'sanskrit'
+  /// [wordPosition] - current word position (0-based index)
+  /// [isCompleted] - whether story was completed
+  /// [wordScores] - map of word index to score (0.0-1.0), for tracking correct/incorrect words
+  Future<void> trackStoryReading({
+    required String storyId,
+    required String language,
+    int? wordPosition,
+    bool isCompleted = false,
+    Map<int, double>? wordScores,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final now = DateTime.now().toIso8601String();
+
+    // Update recent stories (keep last 20)
+    final recentStoriesJson = prefs.getString(_keyRecentStories);
+    List<Map<String, dynamic>> recentStories = [];
+    if (recentStoriesJson != null) {
+      try {
+        final decoded = jsonDecode(recentStoriesJson) as List;
+        recentStories = decoded.cast<Map<String, dynamic>>();
+      } catch (e) {
+        print('⚠️ Error parsing recent stories: $e');
+      }
+    }
+
+    // Remove existing entry for this story (if any)
+    recentStories.removeWhere((s) => s['storyId'] == storyId);
+
+    // Add to front
+    recentStories.insert(0, {
+      'storyId': storyId,
+      'language': language,
+      'timestamp': now,
+      'isCompleted': isCompleted,
+    });
+
+    // Keep only last 20
+    if (recentStories.length > 20) {
+      recentStories = recentStories.sublist(0, 20);
+    }
+
+    await prefs.setString(_keyRecentStories, jsonEncode(recentStories));
+
+    // Update reading progress
+    if (wordPosition != null) {
+      final progressJson = prefs.getString(_keyReadingProgress);
+      Map<String, dynamic> progress = {};
+      if (progressJson != null) {
+        try {
+          progress = jsonDecode(progressJson) as Map<String, dynamic>;
+        } catch (e) {
+          print('⚠️ Error parsing reading progress: $e');
+        }
+      }
+
+      progress[storyId] = {
+        'wordPosition': wordPosition,
+        'language': language,
+        'lastUpdated': now,
+        'isCompleted': isCompleted,
+        if (wordScores != null && wordScores.isNotEmpty)
+          'wordScores': wordScores.map((k, v) => MapEntry(k.toString(), v)),
+      };
+
+      await prefs.setString(_keyReadingProgress, jsonEncode(progress));
+    }
+
+    // Batch update to Firebase
+    await _batchUpdateStats();
+  }
+
+  /// Get recent stories (last 20)
+  Future<List<Map<String, dynamic>>> getRecentStories() async {
+    final prefs = await SharedPreferences.getInstance();
+    final recentStoriesJson = prefs.getString(_keyRecentStories);
+    if (recentStoriesJson == null) return [];
+
+    try {
+      final decoded = jsonDecode(recentStoriesJson) as List;
+      return decoded.cast<Map<String, dynamic>>();
+    } catch (e) {
+      print('⚠️ Error parsing recent stories: $e');
+      return [];
+    }
+  }
+
+  /// Get reading progress for a story
+  Future<Map<String, dynamic>?> getStoryProgress(String storyId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final progressJson = prefs.getString(_keyReadingProgress);
+    if (progressJson == null) return null;
+
+    try {
+      final progress = jsonDecode(progressJson) as Map<String, dynamic>;
+      return progress[storyId] as Map<String, dynamic>?;
+    } catch (e) {
+      print('⚠️ Error parsing reading progress: $e');
+      return null;
+    }
+  }
+
+  /// Set stars earned for a story (1–3). Keeps the best score when re-reading.
+  /// Stars are never reset; only day streaks can reset in the app.
+  Future<void> setStoryStars(String storyId, int stars) async {
+    if (stars < 1 || stars > 3) return;
+    final prefs = await SharedPreferences.getInstance();
+    final json = prefs.getString(_keyStoryStars);
+    Map<String, dynamic> map = {};
+    if (json != null) {
+      try {
+        map = jsonDecode(json) as Map<String, dynamic>;
+      } catch (e) {
+        print('⚠️ Error parsing story stars: $e');
+      }
+    }
+    final current = (map[storyId] as num?)?.toInt() ?? 0;
+    map[storyId] = current > stars ? current : stars;
+    await prefs.setString(_keyStoryStars, jsonEncode(map));
+    await _batchUpdateStats();
+  }
+
+  /// Get stars earned for a story (1–3, or null if never completed with stars).
+  Future<int?> getStoryStars(String storyId) async {
+    final map = await getStoryStarsMap();
+    return map[storyId];
+  }
+
+  /// Get all story stars. Used to show stars on story cards.
+  Future<Map<String, int>> getStoryStarsMap() async {
+    final prefs = await SharedPreferences.getInstance();
+    final json = prefs.getString(_keyStoryStars);
+    if (json == null) return {};
+    try {
+      final decoded = jsonDecode(json) as Map<String, dynamic>;
+      return decoded.map((k, v) => MapEntry(k, (v as num).toInt()));
+    } catch (e) {
+      print('⚠️ Error parsing story stars: $e');
+      return {};
+    }
+  }
+
+  /// Get language-specific word counts
+  Future<Map<String, int>> getLanguageWordCounts() async {
+    final prefs = await SharedPreferences.getInstance();
+    return {
+      'hindi': prefs.getInt(_keyHindiWordsRead) ?? 0,
+      'sanskrit': prefs.getInt(_keySanskritWordsRead) ?? 0,
+      'total': prefs.getInt(_keyTotalWordsRead) ?? 0,
+    };
+  }
+
+  /// Get all language-specific stats (words, stories, streaks)
+  Future<Map<String, dynamic>> getLanguageStats() async {
+    final prefs = await SharedPreferences.getInstance();
+    return {
+      'hindi': {
+        'wordsRead': prefs.getInt(_keyHindiWordsRead) ?? 0,
+        'storiesCompleted': prefs.getInt(_keyHindiStoriesCompleted) ?? 0,
+        'streakDays': prefs.getInt(_keyHindiStreakDays) ?? 0,
+        'lastReadDate': prefs.getString(_keyHindiLastReadDate),
+      },
+      'sanskrit': {
+        'wordsRead': prefs.getInt(_keySanskritWordsRead) ?? 0,
+        'storiesCompleted': prefs.getInt(_keySanskritStoriesCompleted) ?? 0,
+        'streakDays': prefs.getInt(_keySanskritStreakDays) ?? 0,
+        'lastReadDate': prefs.getString(_keySanskritLastReadDate),
+      },
+      'total': {
+        'wordsRead': prefs.getInt(_keyTotalWordsRead) ?? 0,
+        'storiesCompleted': prefs.getInt(_keyTotalStoriesCompleted) ?? 0,
+        'streakDays': prefs.getInt(_keyStreakDays) ?? 0,
+        'lastReadDate': prefs.getString(_keyLastReadDate),
+      },
+    };
+  }
+
+  /// Batch update stats to Firebase (minimizes operations)
+  /// Uses a debounce mechanism to batch multiple updates
+  Timer? _batchUpdateTimer;
+  static const Duration _batchUpdateDelay = Duration(seconds: 5);
+
+  Future<void> _batchUpdateStats() async {
+    // Cancel existing timer
+    _batchUpdateTimer?.cancel();
+
+    // Schedule batch update
+    _batchUpdateTimer = Timer(_batchUpdateDelay, () async {
+      await _performBatchUpdate();
+    });
+  }
+
+  Future<void> _performBatchUpdate() async {
+    if (_userDoc == null || _connectivity.isOffline) {
+      // Queue for later if offline
+      final prefs = await SharedPreferences.getInstance();
+      final pendingWords = (prefs.getInt(_keyTotalWordsRead) ?? 0) -
+          (prefs.getInt('_last_synced_words') ?? 0);
+      if (pendingWords > 0) {
+        await _syncQueue.queueWordsIncrement(pendingWords);
+      }
+      return;
+    }
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final updates = <String, dynamic>{
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+      // Get current values
+      final totalWords = prefs.getInt(_keyTotalWordsRead) ?? 0;
+      final hindiWords = prefs.getInt(_keyHindiWordsRead) ?? 0;
+      final sanskritWords = prefs.getInt(_keySanskritWordsRead) ?? 0;
+      final lastSyncedWords = prefs.getInt('_last_synced_words') ?? 0;
+
+      // Only update if changed
+      if (totalWords > lastSyncedWords) {
+        final increment = totalWords - lastSyncedWords;
+        updates['totalWordsRead'] = FieldValue.increment(increment);
+        updates['hindiWordsRead'] = hindiWords;
+        updates['sanskritWordsRead'] = sanskritWords;
+        await prefs.setInt('_last_synced_words', totalWords);
+      }
+
+      // Sync recent stories and progress (only if changed)
+      final recentStoriesJson = prefs.getString(_keyRecentStories);
+      if (recentStoriesJson != null) {
+        updates['recentStories'] = jsonDecode(recentStoriesJson);
+      }
+
+      final progressJson = prefs.getString(_keyReadingProgress);
+      if (progressJson != null) {
+        updates['readingProgress'] = jsonDecode(progressJson);
+      }
+
+      final storyStarsJson = prefs.getString(_keyStoryStars);
+      if (storyStarsJson != null) {
+        try {
+          updates['storyStars'] = jsonDecode(storyStarsJson);
+        } catch (_) {}
+      }
+
+      // Sync other stats
+      updates['totalStoriesCompleted'] =
+          prefs.getInt(_keyTotalStoriesCompleted) ?? 0;
+      updates['hindiStoriesCompleted'] =
+          prefs.getInt(_keyHindiStoriesCompleted) ?? 0;
+      updates['sanskritStoriesCompleted'] =
+          prefs.getInt(_keySanskritStoriesCompleted) ?? 0;
+      updates['streakDays'] = prefs.getInt(_keyStreakDays) ?? 0;
+      updates['hindiStreakDays'] = prefs.getInt(_keyHindiStreakDays) ?? 0;
+      updates['sanskritStreakDays'] = prefs.getInt(_keySanskritStreakDays) ?? 0;
+      updates['lastReadDate'] = prefs.getString(_keyLastReadDate);
+      updates['hindiLastReadDate'] = prefs.getString(_keyHindiLastReadDate);
+      updates['sanskritLastReadDate'] =
+          prefs.getString(_keySanskritLastReadDate);
+      updates['language'] = prefs.getString(_keyLanguage) ?? 'hi';
+      updates['readingMode'] = prefs.getString(_keyReadingMode) ?? 'sentence';
+      updates['tutorialCompleted'] =
+          prefs.getBool(_keyTutorialCompleted) ?? false;
+
+      // Single batch update
+      await _userDoc!.update(updates);
+      print('✅ Batched stats synced to Firestore');
+    } catch (e) {
+      print('⚠️ Failed to batch update: $e');
+      // Queue for later
+      final prefs = await SharedPreferences.getInstance();
+      final pendingWords = (prefs.getInt(_keyTotalWordsRead) ?? 0) -
+          (prefs.getInt('_last_synced_words') ?? 0);
+      if (pendingWords > 0) {
+        await _syncQueue.queueWordsIncrement(pendingWords);
+      }
     }
   }
 
   /// Increment stories completed - local first, then queue for sync
-  Future<void> incrementStoriesCompleted() async {
+  /// [language] should be 'hindi' or 'sanskrit'
+  Future<void> incrementStoriesCompleted({String? language}) async {
     // Always update local immediately
     final prefs = await SharedPreferences.getInstance();
     final current = prefs.getInt(_keyTotalStoriesCompleted) ?? 0;
     await prefs.setInt(_keyTotalStoriesCompleted, current + 1);
 
-    if (_connectivity.isOnline && _userDoc != null) {
-      // Online: sync immediately
-      try {
-        await _userDoc!.update({
-          'totalStoriesCompleted': FieldValue.increment(1),
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-      } catch (e) {
-        await _syncQueue.queueStoriesIncrement();
+    // Track language-specific story completions
+    if (language != null) {
+      if (language == 'hindi' || language == 'hi') {
+        final currentHindi = prefs.getInt(_keyHindiStoriesCompleted) ?? 0;
+        await prefs.setInt(_keyHindiStoriesCompleted, currentHindi + 1);
+        // Update Hindi streak
+        await _updateLanguageStreak('hindi', prefs);
+      } else if (language == 'sanskrit' || language == 'sa') {
+        final currentSanskrit = prefs.getInt(_keySanskritStoriesCompleted) ?? 0;
+        await prefs.setInt(_keySanskritStoriesCompleted, currentSanskrit + 1);
+        // Update Sanskrit streak
+        await _updateLanguageStreak('sanskrit', prefs);
       }
+    }
+
+    // Batch update to Firebase
+    await _batchUpdateStats();
+  }
+
+  /// Update streak for a specific language
+  Future<void> _updateLanguageStreak(
+      String language, SharedPreferences prefs) async {
+    final streakKey =
+        language == 'hindi' ? _keyHindiStreakDays : _keySanskritStreakDays;
+    final lastReadKey =
+        language == 'hindi' ? _keyHindiLastReadDate : _keySanskritLastReadDate;
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final lastReadString = prefs.getString(lastReadKey);
+
+    if (lastReadString == null) {
+      // First time reading in this language
+      await prefs.setInt(streakKey, 1);
+      await prefs.setString(lastReadKey, today.toIso8601String());
+      return;
+    }
+
+    final lastRead = DateTime.parse(lastReadString);
+    final lastReadDate = DateTime(lastRead.year, lastRead.month, lastRead.day);
+    final difference = today.difference(lastReadDate).inDays;
+
+    if (difference == 0) {
+      // Same day, no change
+      return;
+    } else if (difference == 1) {
+      // Consecutive day, increment streak
+      final currentStreak = prefs.getInt(streakKey) ?? 0;
+      await prefs.setInt(streakKey, currentStreak + 1);
+      await prefs.setString(lastReadKey, today.toIso8601String());
     } else {
-      await _syncQueue.queueStoriesIncrement();
+      // Streak broken, reset to 1
+      await prefs.setInt(streakKey, 1);
+      await prefs.setString(lastReadKey, today.toIso8601String());
     }
   }
 
@@ -316,16 +795,32 @@ class UserStatsService {
 
     try {
       final prefs = await SharedPreferences.getInstance();
-      await _userDoc!.update({
+      final updates = <String, dynamic>{
         'totalWordsRead': prefs.getInt(_keyTotalWordsRead) ?? 0,
+        'hindiWordsRead': prefs.getInt(_keyHindiWordsRead) ?? 0,
+        'sanskritWordsRead': prefs.getInt(_keySanskritWordsRead) ?? 0,
         'totalStoriesCompleted': prefs.getInt(_keyTotalStoriesCompleted) ?? 0,
+        'hindiStoriesCompleted': prefs.getInt(_keyHindiStoriesCompleted) ?? 0,
+        'sanskritStoriesCompleted':
+            prefs.getInt(_keySanskritStoriesCompleted) ?? 0,
         'streakDays': prefs.getInt(_keyStreakDays) ?? 0,
+        'hindiStreakDays': prefs.getInt(_keyHindiStreakDays) ?? 0,
+        'sanskritStreakDays': prefs.getInt(_keySanskritStreakDays) ?? 0,
         'lastReadDate': prefs.getString(_keyLastReadDate),
+        'hindiLastReadDate': prefs.getString(_keyHindiLastReadDate),
+        'sanskritLastReadDate': prefs.getString(_keySanskritLastReadDate),
         'language': prefs.getString(_keyLanguage) ?? 'hi',
         'readingMode': prefs.getString(_keyReadingMode) ?? 'sentence',
         'tutorialCompleted': prefs.getBool(_keyTutorialCompleted) ?? false,
         'updatedAt': FieldValue.serverTimestamp(),
-      });
+      };
+      final storyStarsJson = prefs.getString(_keyStoryStars);
+      if (storyStarsJson != null) {
+        try {
+          updates['storyStars'] = jsonDecode(storyStarsJson);
+        } catch (_) {}
+      }
+      await _userDoc!.update(updates);
       print('✅ Full stats synced to Firestore');
     } catch (e) {
       print('⚠️ Failed to sync stats: $e');
@@ -343,9 +838,18 @@ class UserStatsService {
     final prefs = await SharedPreferences.getInstance();
     return {
       'totalWordsRead': prefs.getInt(_keyTotalWordsRead) ?? 0,
+      'hindiWordsRead': prefs.getInt(_keyHindiWordsRead) ?? 0,
+      'sanskritWordsRead': prefs.getInt(_keySanskritWordsRead) ?? 0,
       'totalStoriesCompleted': prefs.getInt(_keyTotalStoriesCompleted) ?? 0,
+      'hindiStoriesCompleted': prefs.getInt(_keyHindiStoriesCompleted) ?? 0,
+      'sanskritStoriesCompleted':
+          prefs.getInt(_keySanskritStoriesCompleted) ?? 0,
       'streakDays': prefs.getInt(_keyStreakDays) ?? 0,
+      'hindiStreakDays': prefs.getInt(_keyHindiStreakDays) ?? 0,
+      'sanskritStreakDays': prefs.getInt(_keySanskritStreakDays) ?? 0,
       'lastReadDate': prefs.getString(_keyLastReadDate),
+      'hindiLastReadDate': prefs.getString(_keyHindiLastReadDate),
+      'sanskritLastReadDate': prefs.getString(_keySanskritLastReadDate),
       'language': prefs.getString(_keyLanguage) ?? 'hi',
       'readingMode': prefs.getString(_keyReadingMode) ?? 'sentence',
       'tutorialCompleted': prefs.getBool(_keyTutorialCompleted) ?? false,
@@ -376,5 +880,59 @@ class UserStatsService {
         print('⚠️ Failed to update stat: $e');
       }
     }
+  }
+
+  /// Delete user account and all associated data
+  /// This permanently deletes:
+  /// - Firestore user document
+  /// - All local preferences
+  /// - Firebase Auth account
+  Future<bool> deleteAccount() async {
+    try {
+      // 1. Delete Firestore document
+      if (_userDoc != null && _connectivity.isOnline) {
+        await _userDoc!.delete();
+        print('✅ Firestore user document deleted');
+      }
+
+      // 2. Clear all local preferences
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.clear();
+      print('✅ Local preferences cleared');
+
+      // 3. Delete Firebase Auth account
+      await _authService.deleteAccount();
+      print('✅ Firebase Auth account deleted');
+
+      return true;
+    } catch (e) {
+      print('⚠️ Failed to delete account: $e');
+      return false;
+    }
+  }
+
+  /// Clear all local stats (used for testing or reset)
+  Future<void> clearAllLocalStats() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    // Clear all stats keys
+    await prefs.remove(_keyTotalWordsRead);
+    await prefs.remove(_keyHindiWordsRead);
+    await prefs.remove(_keySanskritWordsRead);
+    await prefs.remove(_keyTotalStoriesCompleted);
+    await prefs.remove(_keyHindiStoriesCompleted);
+    await prefs.remove(_keySanskritStoriesCompleted);
+    await prefs.remove(_keyStreakDays);
+    await prefs.remove(_keyHindiStreakDays);
+    await prefs.remove(_keySanskritStreakDays);
+    await prefs.remove(_keyLastReadDate);
+    await prefs.remove(_keyHindiLastReadDate);
+    await prefs.remove(_keySanskritLastReadDate);
+    await prefs.remove(_keyRecentStories);
+    await prefs.remove(_keyReadingProgress);
+    await prefs.remove(_keyStoryStars);
+    await prefs.remove('_last_synced_words');
+
+    print('✅ All local stats cleared');
   }
 }

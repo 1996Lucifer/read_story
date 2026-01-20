@@ -5,12 +5,14 @@ import 'package:lottie/lottie.dart';
 import 'package:read_story/util/extension.dart';
 
 import '../design_system.dart';
+import '../services/app_version_service.dart';
 import '../services/auth_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/preferences_service.dart';
 import '../services/story_service.dart';
 import '../services/tts_service.dart';
 import '../services/user_stats_service.dart';
+import '../widgets/app_version_popup.dart';
 import '../widgets/corner_blob.dart';
 import 'home_screen.dart';
 import 'language_selection_screen.dart';
@@ -78,7 +80,19 @@ class _SplashScreenState extends State<SplashScreen>
 
     if (!mounted) return;
 
+    // Version check (Remote Config already fetched by StoryService)
+    final versionInfo = await AppVersionService.check();
+    if (!mounted) return;
+    if (versionInfo.forceUpdate) {
+      await AppVersionPopup.show(context, info: versionInfo);
+      return;
+    }
+    if (versionInfo.optionalUpdate) {
+      AppVersionService.pendingOptionalUpdateInfo = versionInfo;
+    }
+
     // Check if user is logged in
+    if (!mounted) return;
     final authService = AuthService();
     if (!authService.isLoggedIn) {
       // Not logged in, go to login screen
@@ -95,6 +109,10 @@ class _SplashScreenState extends State<SplashScreen>
     final userStatsService = UserStatsService();
 
     if (connectivityService.isOnline) {
+      // Ensure user document exists (fixes issues if initial creation failed)
+      print('🔄 Ensuring user initialization...');
+      await userStatsService.initializeUser();
+
       // Sync pending local changes to Firebase first
       await userStatsService.syncPendingToFirestore();
       // Then do a smart sync from Firebase (only if 24h+ since last sync)

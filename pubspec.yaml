@@ -24,11 +24,30 @@ dependencies:
   google_sign_in: ^6.2.2
   # Connectivity for offline support
   connectivity_plus: ^6.0.3
+  # App version and store
+  package_info_plus: ^8.0.0
+  url_launcher: ^6.2.0
+  http: ^1.6.0
+  googleapis_auth: ^2.0.0
+  file_picker: ^10.3.8
+
 
 dev_dependencies:
   flutter_lints: ^3.0.0
   flutter_test:
     sdk: flutter
+  flutter_launcher_icons: "^0.13.1"
+
+flutter_launcher_icons:
+  android: "launcher_icon"
+  ios: true
+  image_path: "assets/logo.png"
+  min_sdk_android: 21
+  web:
+    generate: true
+    image_path: "assets/logo.png"
+    background_color: "#ffffff"
+    theme_color: "#ffffff"
 
 flutter:
   uses-material-design: true
@@ -36,3 +55,4 @@ flutter:
     - assets/models/
     - assets/animations/tutor/
     - assets/i18n/
+    - assets/remote_config/

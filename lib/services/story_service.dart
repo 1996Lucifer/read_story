@@ -1,7 +1,21 @@
 import 'dart:convert';
+
 import 'package:firebase_remote_config/firebase_remote_config.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../models/story.dart';
+
+/// Default JSON for [app_version_config] Remote Config key.
+/// Structure: root + optional "android" and "ios" overrides.
+/// See assets/remote_config/app_version_config.json.
+const String _defaultAppVersionConfigJson =
+    r'{"min_required_version":"1.0.0","latest_version":"1.0.0","force_update":false,"store_url":"","android":{"min_required_version":"1.0.0","latest_version":"1.0.0","force_update":false,"store_url":""},"ios":{"min_required_version":"1.0.0","latest_version":"1.0.0","force_update":false,"store_url":""}}';
+
+/// Default JSON for [content_sync_config] Remote Config key.
+/// See assets/remote_config/content_sync_config.json.
+const String _defaultContentSyncConfigJson =
+    r'{"show_sync_popup":true,"android":{"show_sync_popup":true},"ios":{"show_sync_popup":true}}';
 
 /// Service to manage stories from Firebase Remote Config
 /// Falls back to local stories if Remote Config is unavailable
@@ -18,8 +32,20 @@ class StoryService {
   static StoryService? _instance;
   static List<Story>? _cachedStories;
   static bool _isInitialized = false;
+  static bool _lastFetchActivated = false;
 
   StoryService._(this._remoteConfig);
+
+  /// True if the last fetchAndActivate() returned true (new Remote Config was activated).
+  /// Used to show "new stories and game words synced" popup. Consume with [consumeLastFetchActivated].
+  static bool get lastFetchActivated => _lastFetchActivated;
+
+  /// Returns and clears [lastFetchActivated] so the popup is only shown once per run.
+  static bool consumeLastFetchActivated() {
+    final v = _lastFetchActivated;
+    _lastFetchActivated = false;
+    return v;
+  }
 
   /// Check if stories are already loaded
   static bool get isInitialized => _isInitialized;
@@ -36,23 +62,32 @@ class StoryService {
 
     final remoteConfig = FirebaseRemoteConfig.instance;
 
-    // Set default values (empty stories - will use local fallback)
+    // Set default values (empty stories - will use local fallback;
+    // empty game_words - GameWordsService will use local fallback;
+    // app_version_config: JSON for AppVersionService, see assets/remote_config/app_version_config.json)
     await remoteConfig.setDefaults({
       _remoteConfigKey: '[]',
+      'game_words': '{}',
+      'app_version_config': _defaultAppVersionConfigJson,
+      'content_sync_config': _defaultContentSyncConfigJson,
     });
 
     // Configure fetch settings
+    // In debug: allow frequent fetches. In release: throttle to 1 hour.
     await remoteConfig.setConfigSettings(RemoteConfigSettings(
-      fetchTimeout: const Duration(seconds: 10),
-      minimumFetchInterval: const Duration(hours: 1),
+      fetchTimeout: const Duration(seconds: 15),
+      minimumFetchInterval:
+          kDebugMode ? Duration.zero : const Duration(hours: 1),
     ));
 
     // Try to fetch and activate
     try {
-      await remoteConfig.fetchAndActivate();
+      _lastFetchActivated = await remoteConfig.fetchAndActivate();
     } catch (e) {
-      print('⚠️ Failed to fetch Remote Config: $e');
-      // Continue with cached/default values
+      _lastFetchActivated = false;
+      print('⚠️ Remote Config fetch failed: $e');
+      print('ℹ️ Using local stories and game words. The app works offline.');
+      // Defaults ([]) are used; getAllStories/getWordsForLanguage fall back to local
     }
 
     final service = StoryService._(remoteConfig);
@@ -80,8 +115,12 @@ class StoryService {
 
   /// Get all stories (remote + local fallback)
   Future<List<Story>> getAllStories() async {
+    print('📖 getAllStories called');
     final remoteStories = await _getRemoteStories();
+    print('📖 Remote stories count: ${remoteStories.length}');
+
     final localStories = StoryLibrary.allStories;
+    print('📖 Local stories count: ${localStories.length}');
 
     // Merge stories, remote stories take precedence (by ID)
     final Map<String, Story> storyMap = {};
@@ -96,7 +135,9 @@ class StoryService {
       storyMap[story.id] = story;
     }
 
-    return storyMap.values.toList();
+    final result = storyMap.values.toList();
+    print('📖 Total merged stories: ${result.length}');
+    return result;
   }
 
   /// Get stories by language

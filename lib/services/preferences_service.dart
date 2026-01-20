@@ -10,6 +10,7 @@ class PreferencesService {
   static const String _keyTotalStoriesCompleted = 'total_stories_completed';
   static const String _keyStreakDays = 'streak_days';
   static const String _keyLastReadDate = 'last_read_date';
+  static const String _keyShowSyncPopup = 'show_sync_popup';
 
   // Singleton pattern
   static final PreferencesService _instance = PreferencesService._internal();
@@ -39,6 +40,19 @@ class PreferencesService {
   Future<void> resetTutorial() async {
     await init();
     await _prefs?.remove(_keyTutorialCompleted);
+  }
+
+  // ================= STORY SYNC POPUP =================
+
+  /// Whether to show the "new stories and game words synced" popup. Default true.
+  Future<bool> getShowSyncPopup() async {
+    await init();
+    return _prefs?.getBool(_keyShowSyncPopup) ?? true;
+  }
+
+  Future<void> setShowSyncPopup(bool value) async {
+    await init();
+    await _prefs?.setBool(_keyShowSyncPopup, value);
   }
 
   // ================= READING MODE =================

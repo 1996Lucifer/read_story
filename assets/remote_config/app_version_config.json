@@ -1,0 +1,18 @@
+{
+  "min_required_version": "1.0.0",
+  "latest_version": "1.0.0",
+  "force_update": false,
+  "store_url": "",
+  "android": {
+    "min_required_version": "1.0.0",
+    "latest_version": "1.0.0",
+    "force_update": false,
+    "store_url": "https://play.google.com/store/apps/details?id=codewebers.read_story"
+  },
+  "ios": {
+    "min_required_version": "1.0.0",
+    "latest_version": "1.0.0",
+    "force_update": false,
+    "store_url": "https://apps.apple.com/app/idYOUR_APPLE_APP_ID"
+  }
+}

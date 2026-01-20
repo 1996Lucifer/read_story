@@ -76,7 +76,8 @@ android {
         release {
             // Enable code shrinking, obfuscation, and optimization
             isMinifyEnabled = true
-            isShrinkResources = true
+            // isShrinkResources = true caused R8 failures with split-per-abi
+            isShrinkResources = false
 
             // Use ProGuard rules
             proguardFiles(

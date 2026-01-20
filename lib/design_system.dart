@@ -55,83 +55,84 @@ class AppDesign {
   );
 
   /// Purple gradient for primary elements
-  static LinearGradient purpleGradient({double opacity = 1.0}) => LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [
-      primaryPurple.withValues(alpha: opacity),
-      primaryPurple.withValues(alpha: opacity * 0.85),
-    ],
-  );
+  static LinearGradient purpleGradient({double opacity = 1.0}) =>
+      LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          primaryPurple.withValues(alpha: opacity),
+          primaryPurple.withValues(alpha: opacity * 0.85),
+        ],
+      );
 
   /// Green gradient for success elements
   static LinearGradient greenGradient({double opacity = 1.0}) => LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [
-      primaryGreen.withValues(alpha: opacity),
-      primaryGreen.withValues(alpha: opacity * 0.85),
-    ],
-  );
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          primaryGreen.withValues(alpha: opacity),
+          primaryGreen.withValues(alpha: opacity * 0.85),
+        ],
+      );
 
   /// White card gradient
   static LinearGradient cardGradient({double opacity = 1.0}) => LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [
-      Colors.white.withValues(alpha: opacity),
-      Colors.white.withValues(alpha: opacity * 0.95),
-    ],
-  );
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Colors.white.withValues(alpha: opacity),
+          Colors.white.withValues(alpha: opacity * 0.95),
+        ],
+      );
 
   // ================= SHADOWS =================
 
   /// Soft shadow for cards
   static List<BoxShadow> get softShadow => [
-    BoxShadow(
-      color: Colors.black.withValues(alpha: 0.04),
-      blurRadius: 20,
-      offset: const Offset(0, 4),
-      spreadRadius: -2,
-    ),
-    BoxShadow(
-      color: primaryPurple.withValues(alpha: 0.08),
-      blurRadius: 30,
-      offset: const Offset(0, 10),
-      spreadRadius: -5,
-    ),
-  ];
+        BoxShadow(
+          color: Colors.black.withValues(alpha: 0.04),
+          blurRadius: 20,
+          offset: const Offset(0, 4),
+          spreadRadius: -2,
+        ),
+        BoxShadow(
+          color: primaryPurple.withValues(alpha: 0.08),
+          blurRadius: 30,
+          offset: const Offset(0, 10),
+          spreadRadius: -5,
+        ),
+      ];
 
   /// Medium shadow for elevated cards
   static List<BoxShadow> mediumShadow(Color color) => [
-    BoxShadow(
-      color: Colors.black.withValues(alpha: 0.08),
-      blurRadius: 20,
-      offset: const Offset(0, 8),
-      spreadRadius: -4,
-    ),
-    BoxShadow(
-      color: color.withValues(alpha: 0.12),
-      blurRadius: 40,
-      offset: const Offset(0, 16),
-      spreadRadius: -8,
-    ),
-  ];
+        BoxShadow(
+          color: Colors.black.withValues(alpha: 0.08),
+          blurRadius: 20,
+          offset: const Offset(0, 8),
+          spreadRadius: -4,
+        ),
+        BoxShadow(
+          color: color.withValues(alpha: 0.12),
+          blurRadius: 40,
+          offset: const Offset(0, 16),
+          spreadRadius: -8,
+        ),
+      ];
 
   /// Strong glow shadow for accent elements
   static List<BoxShadow> glowShadow(Color color) => [
-    BoxShadow(
-      color: color.withValues(alpha: 0.5),
-      blurRadius: 30,
-      spreadRadius: 5,
-      offset: const Offset(0, 8),
-    ),
-    BoxShadow(
-      color: color.withValues(alpha: 0.3),
-      blurRadius: 60,
-      spreadRadius: 10,
-    ),
-  ];
+        BoxShadow(
+          color: color.withValues(alpha: 0.5),
+          blurRadius: 30,
+          spreadRadius: 5,
+          offset: const Offset(0, 8),
+        ),
+        BoxShadow(
+          color: color.withValues(alpha: 0.3),
+          blurRadius: 60,
+          spreadRadius: 10,
+        ),
+      ];
 
   // ================= TEXT STYLES =================
 
@@ -185,7 +186,7 @@ class AppDesign {
     Color nameColor = primaryGreen,
   }) {
     // Get first name only
-    final firstName = userName.split(' ').first;
+    // final firstName = userName.split(' ').first;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
@@ -194,7 +195,7 @@ class AppDesign {
         children: [
           // User name in accent color
           Text(
-            '$firstName,',
+            '$userName,',
             style: TextStyle(
               fontSize: 28,
               fontWeight: FontWeight.w800,
@@ -355,7 +356,8 @@ class AppDesign {
   }
 
   /// Section header with icon
-  static Widget buildSectionHeader(String title, IconData icon, {Color? color}) {
+  static Widget buildSectionHeader(String title, IconData icon,
+      {Color? color}) {
     return Row(
       children: [
         Icon(icon, color: color ?? primaryPurple, size: 24),

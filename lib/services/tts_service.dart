@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_tts/flutter_tts.dart';
 
 /// Centralized TTS service that handles Text-to-Speech functionality
@@ -33,36 +34,39 @@ class TtsService {
     }
 
     try {
-      // CRITICAL: Samsung devices default to com.samsung.SMT which causes silence
-      // Must explicitly set Google TTS engine for Samsung devices
-      final engines = await _tts.getEngines.timeout(
-        const Duration(seconds: 3),
-        onTimeout: () {
-          print('⚠️ getEngines timed out, using default engine');
-          return [];
-        },
-      );
-      print('📱 Available TTS engines: $engines');
+      // Platform specific initialization
+      if (!kIsWeb) {
+        // CRITICAL: Samsung devices default to com.samsung.SMT which causes silence
+        // Must explicitly set Google TTS engine for Samsung devices
+        final engines = await _tts.getEngines.timeout(
+          const Duration(seconds: 3),
+          onTimeout: () {
+            print('⚠️ getEngines timed out, using default engine');
+            return [];
+          },
+        );
+        print('📱 Available TTS engines: $engines');
 
-      final defaultEngine = await _tts.getDefaultEngine.timeout(
-        const Duration(seconds: 2),
-        onTimeout: () {
-          print('⚠️ getDefaultEngine timed out');
-          return 'unknown';
-        },
-      );
-      print('📱 Default TTS engine: $defaultEngine');
+        final defaultEngine = await _tts.getDefaultEngine.timeout(
+          const Duration(seconds: 2),
+          onTimeout: () {
+            print('⚠️ getDefaultEngine timed out');
+            return 'unknown';
+          },
+        );
+        print('📱 Default TTS engine: $defaultEngine');
 
-      // Force Google TTS engine (works reliably on all devices)
-      if (engines.contains('com.google.android.tts')) {
-        await _tts.setEngine('com.google.android.tts');
-        print('✅ Using Google TTS engine');
-      } else if (engines.contains('com.samsung.SMT')) {
-        // Samsung TTS as fallback (but may not work on newer devices)
-        await _tts.setEngine('com.samsung.SMT');
-        print('⚠️ Using Samsung TTS engine (may not work)');
-      } else {
-        print('⚠️ No preferred TTS engine found, using default: $defaultEngine');
+        // Force Google TTS engine (works reliably on all devices)
+        if (engines.contains('com.google.android.tts')) {
+          await _tts.setEngine('com.google.android.tts');
+          print('✅ Using Google TTS engine');
+        } else if (engines.contains('com.samsung.SMT')) {
+          // Samsung TTS as fallback (but may not work on newer devices)
+          await _tts.setEngine('com.samsung.SMT');
+          print('⚠️ Using Samsung TTS engine (may not work)');
+        } else {
+          print('⚠️ No preferred TTS engine found, using default: $defaultEngine');
+        }
       }
 
       // Check if language is available (with timeout to prevent hanging)

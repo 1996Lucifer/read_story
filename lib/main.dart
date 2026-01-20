@@ -56,17 +56,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'firebase_options.dart';
 import 'l10n/app_localizations.dart';
 import 'services/connectivity_service.dart';
 import 'services/language_service.dart';
 import 'services/user_stats_service.dart';
+import 'ui/admin/remote_config_admin_screen.dart';
 import 'ui/splash_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Initialize Firebase
-  await Firebase.initializeApp();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
 
   // Set preferred orientations
   SystemChrome.setPreferredOrientations([
@@ -187,6 +191,9 @@ class _ReadAlongAppState extends State<ReadAlongApp> {
         ),
       ),
       home: const SplashScreen(),
+      routes: {
+        '/admin': (context) => const RemoteConfigAdminScreen(),
+      },
     );
   }
 }

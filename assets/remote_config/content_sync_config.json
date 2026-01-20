@@ -1,0 +1,9 @@
+{
+  "show_sync_popup": true,
+  "android": {
+    "show_sync_popup": true
+  },
+  "ios": {
+    "show_sync_popup": true
+  }
+}

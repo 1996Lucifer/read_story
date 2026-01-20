@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../design_system.dart';
 import '../l10n/app_localizations.dart';
 import '../models/reading_mode.dart';
@@ -24,11 +25,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final UserStatsService _userStatsService = UserStatsService();
 
   ReadingMode _readingMode = ReadingMode.sentence;
-  int _totalWordsRead = 0;
-  int _totalStoriesCompleted = 0;
-  int _streakDays = 0;
+  int _languageWordsRead = 0;
+  int _languageStoriesCompleted = 0;
+  int _languageStreakDays = 0;
   bool _isLoading = true;
   String _currentLanguage = 'hi';
+  bool _isDeletingAccount = false;
+  bool _showSyncPopup = true;
 
   @override
   void initState() {
@@ -38,17 +41,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadData() async {
     final mode = await _prefs.getReadingMode();
-    final wordsRead = await _prefs.getTotalWordsRead();
-    final storiesCompleted = await _prefs.getTotalStoriesCompleted();
-    final streak = await _prefs.getStreakDays();
     final locale = await _languageService.loadSavedLanguage();
+    final languageCode = locale.languageCode;
 
+    // Get language-specific stats (words, stories, streaks)
+    final langStats = await _userStatsService.getLanguageStats();
+    final langKey = languageCode == 'sa' ? 'sanskrit' : 'hindi';
+    final stats = langStats[langKey] as Map<String, dynamic>;
+
+    final showSync = await _prefs.getShowSyncPopup();
     setState(() {
       _readingMode = mode;
-      _totalWordsRead = wordsRead;
-      _totalStoriesCompleted = storiesCompleted;
-      _streakDays = streak;
-      _currentLanguage = locale.languageCode;
+      _languageWordsRead = stats['wordsRead'] ?? 0;
+      _languageStoriesCompleted = stats['storiesCompleted'] ?? 0;
+      _languageStreakDays = stats['streakDays'] ?? 0;
+      _currentLanguage = languageCode;
+      _showSyncPopup = showSync;
       _isLoading = false;
     });
   }
@@ -64,8 +72,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _changeLanguage(String languageCode) async {
     await _languageService.changeLanguage(languageCode);
     await _userStatsService.updateLanguage(languageCode);
+
+    // Update language-specific stats
+    final langStats = await _userStatsService.getLanguageStats();
+    final langKey = languageCode == 'sa' ? 'sanskrit' : 'hindi';
+    final stats = langStats[langKey] as Map<String, dynamic>;
+
     setState(() {
       _currentLanguage = languageCode;
+      _languageWordsRead = stats['wordsRead'] ?? 0;
+      _languageStoriesCompleted = stats['storiesCompleted'] ?? 0;
+      _languageStreakDays = stats['streakDays'] ?? 0;
     });
   }
 
@@ -132,6 +149,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _buildSectionHeader(l10n.readingSettings, Icons.settings),
                   const SizedBox(height: 12),
                   _buildReadingModeCard(l10n),
+                  const SizedBox(height: 12),
+                  _buildSyncPopupCard(l10n),
                   const SizedBox(height: 28),
 
                   // Tutorial Section
@@ -141,7 +160,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 28),
 
                   // Account Section
-                  _buildSectionHeader('Account', Icons.person),
+                  _buildSectionHeader(l10n.account, Icons.person),
                   const SizedBox(height: 12),
                   _buildAccountCard(),
                 ],
@@ -201,8 +220,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.local_fire_department,
                   iconColor: AppDesign.accentRed,
                   label: l10n.dayStreak,
-                  value: '$_streakDays',
-                  subtitle: l10n.days,
+                  value: '$_languageStreakDays',
+                  subtitle: _currentLanguage == 'sa' ? 'Sanskrit' : 'Hindi',
                 ),
               ),
               const SizedBox(width: 12),
@@ -211,8 +230,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.auto_stories,
                   iconColor: AppDesign.primaryPurple,
                   label: l10n.stories,
-                  value: '$_totalStoriesCompleted',
-                  subtitle: l10n.completed,
+                  value: '$_languageStoriesCompleted',
+                  subtitle: _currentLanguage == 'sa' ? 'Sanskrit' : 'Hindi',
                 ),
               ),
             ],
@@ -220,10 +239,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 12),
           _buildRewardCard(
             icon: Icons.text_fields,
-            iconColor: AppDesign.primaryPurple,
+            iconColor: AppDesign.primaryGreen,
             label: l10n.wordsRead,
-            value: '$_totalWordsRead',
-            subtitle: l10n.totalWords,
+            value: '$_languageWordsRead',
+            subtitle: _currentLanguage == 'sa' ? 'Sanskrit' : 'Hindi',
             fullWidth: true,
           ),
         ],
@@ -433,6 +452,72 @@ class _SettingsScreenState extends State<SettingsScreen> {
             description: l10n.wordModeDesc,
             icon: Icons.text_fields,
             isSelected: _readingMode == ReadingMode.word,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSyncPopupCard(AppLocalizations l10n) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppDesign.border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.04),
+            blurRadius: 15,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppDesign.primaryGreen.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              Icons.cloud_done_rounded,
+              color: AppDesign.primaryGreen,
+              size: 22,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.notifySyncPopup,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppDesign.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  l10n.notifySyncPopupDesc,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppDesign.textTertiary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Switch(
+            value: _showSyncPopup,
+            onChanged: (v) async {
+              await _prefs.setShowSyncPopup(v);
+              setState(() => _showSyncPopup = v);
+            },
+            activeTrackColor: AppDesign.primaryGreen.withValues(alpha: 0.5),
           ),
         ],
       ),
@@ -742,7 +827,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: OutlinedButton.icon(
               onPressed: _handleLogout,
               icon: const Icon(Icons.logout, size: 18),
-              label: const Text('Sign Out'),
+              label: Text(AppLocalizations.of(context)!.signOut),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppDesign.accentRed,
+                side: BorderSide(
+                  color: AppDesign.accentRed.withValues(alpha: 0.4),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _isDeletingAccount ? null : _showDeleteAccountDialog,
+              icon: _isDeletingAccount
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppDesign.accentRed,
+                      ),
+                    )
+                  : const Icon(Icons.delete_forever, size: 18),
+              label: Text(AppLocalizations.of(context)!.deleteAccount),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppDesign.accentRed,
                 side: BorderSide(
@@ -770,5 +883,72 @@ class _SettingsScreenState extends State<SettingsScreen> {
       MaterialPageRoute(builder: (context) => const LoginScreen()),
       (route) => false,
     );
+  }
+
+  void _showDeleteAccountDialog() {
+    final l10n = AppLocalizations.of(context)!;
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.deleteAccount),
+        content: Text(l10n.deleteAccountConfirmation),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(context).pop();
+              _handleDeleteAccount();
+            },
+            style: TextButton.styleFrom(
+              foregroundColor: AppDesign.accentRed,
+            ),
+            child: Text(l10n.delete),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _handleDeleteAccount() async {
+    setState(() {
+      _isDeletingAccount = true;
+    });
+
+    try {
+      final success = await _userStatsService.deleteAccount();
+
+      if (!mounted) return;
+
+      if (success) {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (context) => const LoginScreen()),
+          (route) => false,
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppLocalizations.of(context)!.deleteAccountError),
+            backgroundColor: AppDesign.accentRed,
+          ),
+        );
+        setState(() {
+          _isDeletingAccount = false;
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.deleteAccountError),
+          backgroundColor: AppDesign.accentRed,
+        ),
+      );
+      setState(() {
+        _isDeletingAccount = false;
+      });
+    }
   }
 }

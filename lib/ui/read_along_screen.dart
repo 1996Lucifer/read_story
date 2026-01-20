@@ -86,6 +86,26 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
   // ================= STATS =================
   DateTime? _startTime;
   bool _isPracticeMode = false; // Track if we're in practice mode
+  Timer? _progressUpdateTimer; // Throttle progress updates
+
+  /// Update reading progress (throttled to minimize Firebase writes)
+  void _updateReadingProgress() {
+    // Cancel existing timer
+    _progressUpdateTimer?.cancel();
+
+    // Schedule update after 3 seconds of inactivity (batch updates)
+    _progressUpdateTimer = Timer(const Duration(seconds: 3), () async {
+      final statsService = UserStatsService();
+      final language = widget.story.language == StoryLanguage.sanskrit ? 'sanskrit' : 'hindi';
+      await statsService.trackStoryReading(
+        storyId: widget.story.id,
+        language: language,
+        wordPosition: _currentWordIndex,
+        isCompleted: false,
+        wordScores: Map<int, double>.from(_scores),
+      );
+    });
+  }
 
   // ================= INIT =================
   @override
@@ -139,9 +159,22 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
     _autoSpeakTimer?.cancel();
     _vadSilenceTimer?.cancel();
     _messageTimer?.cancel();
+    _progressUpdateTimer?.cancel();
     _eventThrottler?.dispose();
     ReadAlongChannel.stop();
     _pulseController.dispose();
+
+    // Final progress update before disposing
+    _progressUpdateTimer?.cancel();
+    final statsService = UserStatsService();
+    final language = widget.story.language == StoryLanguage.sanskrit ? 'sanskrit' : 'hindi';
+    statsService.trackStoryReading(
+      storyId: widget.story.id,
+      language: language,
+      wordPosition: _currentWordIndex,
+      isCompleted: false,
+      wordScores: Map<int, double>.from(_scores),
+    );
 
     // Stop TTS immediately
     _ttsService.stop();
@@ -234,9 +267,40 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
 
     _scores.clear();
     _attempts.clear();
-    _currentWordIndex = 0;
     _repeatCount = 0;
     _consecutiveCorrect = 0;
+
+    // Load reading progress if available
+    final statsService = UserStatsService();
+    final progress = await statsService.getStoryProgress(widget.story.id);
+    if (progress != null && progress['wordPosition'] != null) {
+      final savedPosition = progress['wordPosition'] as int;
+      // Resume from saved position (but don't exceed word count)
+      _currentWordIndex = savedPosition < _words.length ? savedPosition : 0;
+
+      // Restore word scores if available (for green/red word markers)
+      if (progress['wordScores'] != null) {
+        final savedScores = progress['wordScores'] as Map<String, dynamic>;
+        for (final entry in savedScores.entries) {
+          final wordIndex = int.tryParse(entry.key);
+          if (wordIndex != null && wordIndex < _words.length) {
+            _scores[wordIndex] = (entry.value as num).toDouble();
+          }
+        }
+      }
+    } else {
+      _currentWordIndex = 0;
+    }
+
+    // Track story reading start
+    final language = widget.story.language == StoryLanguage.sanskrit ? 'sanskrit' : 'hindi';
+    await statsService.trackStoryReading(
+      storyId: widget.story.id,
+      language: language,
+      wordPosition: _currentWordIndex,
+      isCompleted: false,
+      wordScores: _scores.isNotEmpty ? Map<int, double>.from(_scores) : null,
+    );
     _sentenceAdvancing = false; // Reset completion dialog guard
     _isPracticeMode = false; // Reset practice mode flag
     _startTime = DateTime.now(); // Start tracking time
@@ -249,6 +313,13 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
     );
     ReadAlongChannel
         .clearBuffer(); // Clear accumulated text from previous attempt
+
+    // IMPORTANT: Tell native side which word we're starting from
+    // This is critical when resuming an unfinished story - without this,
+    // the native side thinks we're on word 0 and won't recognize the first word
+    if (_currentWordIndex > 0) {
+      ReadAlongChannel.setCurrentWordIndex(_currentWordIndex);
+    }
 
     // Update tutor state with greeting message
     // This shows the UI with the greeting text immediately
@@ -693,6 +764,7 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
               _repeatCount = 0; // Reset repeat count for next word
             });
             ReadAlongChannel.setCurrentWordIndex(_currentWordIndex);
+            _updateReadingProgress(); // Track progress
 
             // IMPORTANT: Reset auto-speak timer for the new word
             _resetAutoSpeakTimer();
@@ -746,6 +818,7 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
             _currentWordIndex = nextUnmatched;
             _repeatCount = 0; // Reset repeat count for new word
           });
+          _updateReadingProgress(); // Track progress
           ReadAlongChannel.setCurrentWordIndex(_currentWordIndex);
           _resetAutoSpeakTimer(); // Reset timer for the new word
         }
@@ -788,6 +861,18 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
     });
   }
 
+  /// Compute 1–3 stars from word scores (Google Read Along style). 3: ≥90% correct, 2: ≥70%, 1: completion.
+  int _computeStarsFromScores() {
+    if (_words.isEmpty) return 3;
+    final correct = List.generate(_words.length, (i) => _scores[i] ?? 0.0)
+        .where((s) => s >= 0.7)
+        .length;
+    final ratio = correct / _words.length;
+    if (ratio >= 0.9) return 3;
+    if (ratio >= 0.7) return 2;
+    return 1; // At least 1 star for completing
+  }
+
   Future<void> _onSentenceDone() async {
     if (_sentenceAdvancing) return;
     _sentenceAdvancing = true;
@@ -798,8 +883,24 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
     // Uses UserStatsService for offline-first sync to Firebase
     final statsService = UserStatsService();
     final correctWords = _scores.values.where((s) => s >= 0.7).length;
-    await statsService.incrementWordsRead(correctWords);
-    await statsService.incrementStoriesCompleted();
+    final language = widget.story.language == StoryLanguage.sanskrit ? 'sanskrit' : 'hindi';
+
+    // Track with language-specific counts
+    await statsService.incrementWordsRead(correctWords, language: language);
+    await statsService.incrementStoriesCompleted(language: language);
+
+    // Compute and save stars (1–3) from accuracy; keep best on re-read. Never reset.
+    final stars = _computeStarsFromScores();
+    await statsService.setStoryStars(widget.story.id, stars);
+
+    // Track story completion
+    await statsService.trackStoryReading(
+      storyId: widget.story.id,
+      language: language,
+      wordPosition: _words.length, // Completed - all words read
+      isCompleted: true,
+      wordScores: Map<int, double>.from(_scores),
+    );
 
     // Story complete!
     _updateTutorState(
@@ -810,7 +911,7 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
 
     // Show celebration animation overlay, then dialog
     await _showCelebrationAnimation();
-    _showCompletionDialog();
+    _showCompletionDialog(stars: stars);
 
     // Don't reset _sentenceAdvancing to prevent duplicate dialogs from buffered events
     // Flag will be reset if user taps "Read Again" (calls _loadSentence) or screen is disposed
@@ -947,22 +1048,30 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
 
   /// Handle word tap - stops listening, speaks word, then resumes listening
   Future<void> _onWordTapped(String word) async {
-    // Stop listening before TTS
+    // Always stop listening and TTS before speaking
+    // This handles the case where user taps multiple words quickly
     final wasListening = _isListening;
     if (wasListening) {
       await _stop();
+    } else if (_isTtsSpeaking) {
+      // Even if not listening, stop any ongoing TTS to prevent race conditions
+      await _ttsService.stop();
+      setState(() {
+        _isTtsSpeaking = false;
+      });
     }
 
     // Speak the word
     await _speakAndWait(word);
 
-    // Safely resume listening after speaking if we were listening before
-    if (wasListening && mounted) {
+    // Always resume listening after speaking (this is the expected state when reading)
+    // Previously we only resumed if wasListening, but that caused issues with rapid taps
+    if (mounted && !_isListening) {
       await _safeResumeListening();
     }
   }
 
-  void _showCompletionDialog() {
+  void _showCompletionDialog({required int stars}) {
     // Calculate statistics - iterate through all words to include those with score 0.0
     final correctWords = List.generate(_words.length, (i) => _scores[i] ?? 0.0)
         .where((s) => s >= 0.7)
@@ -1052,6 +1161,25 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
                     fontWeight: FontWeight.bold,
                     decoration: TextDecoration.none,
                   ),
+                ),
+                const SizedBox(height: 12),
+
+                // Stars (Google Read Along style)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(3, (i) {
+                    final earned = i < stars;
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Icon(
+                        earned ? Icons.star_rounded : Icons.star_outline_rounded,
+                        color: earned
+                            ? const Color(0xFFFFA000)
+                            : const Color(0xFFD1D5DB),
+                        size: 32,
+                      ),
+                    );
+                  }),
                 ),
                 const SizedBox(height: 8),
 

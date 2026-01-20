@@ -48,6 +48,7 @@ class AppLocalizations {
   String get yourAchievements => translate('your_achievements');
   String get readingSettings => translate('reading_settings');
   String get dayStreak => translate('day_streak');
+  String get stars => translate('stars');
   String get days => translate('days');
   String get stories => translate('stories');
   String get completed => translate('completed');
@@ -98,6 +99,42 @@ class AppLocalizations {
   String get welcomeBack => translate('welcome_back');
   String get todaysStories => translate('todays_stories');
   String get allStories => translate('all_stories');
+  String get continueReading => translate('continue_reading');
+
+  // Account
+  String get account => translate('account');
+  String get signOut => translate('sign_out');
+  String get deleteAccount => translate('delete_account');
+  String get deleteAccountConfirmation => translate('delete_account_confirmation');
+  String get cancel => translate('cancel');
+  String get delete => translate('delete');
+  String get deleteAccountError => translate('delete_account_error');
+
+  // Game (Word Scramble)
+  String get game => translate('game');
+  String get gameWordScramble => translate('game_word_scramble');
+  String get gameFillBlanks => translate('game_fill_blanks');
+  String get gameScore => translate('game_score');
+  String get gameCheck => translate('game_check');
+  String get gameClear => translate('game_clear');
+  String get gameNext => translate('game_next');
+  String get gameCorrect => translate('game_correct');
+  String get gameWrong => translate('game_wrong');
+
+  // App version & sync popups
+  String get updateRequired => translate('update_required');
+  String get updateRequiredMessage => translate('update_required_message');
+  String get updateAvailable => translate('update_available');
+  String get updateAvailableMessage => translate('update_available_message');
+  String get updateVersionCurrent => translate('update_version_current');
+  String get updateVersionNew => translate('update_version_new');
+  String get later => translate('later');
+  String get update => translate('update');
+  String get ok => translate('ok');
+  String get newContentSynced => translate('new_content_synced');
+  String get newContentSyncedMessage => translate('new_content_synced_message');
+  String get notifySyncPopup => translate('notify_sync_popup');
+  String get notifySyncPopupDesc => translate('notify_sync_popup_desc');
 }
 
 class _AppLocalizationsDelegate

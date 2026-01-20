@@ -264,12 +264,13 @@ class MainActivity : FlutterActivity() {
             env = OrtEnvironment.getEnvironment()
 
             Log.d("ASR", "  → Copying model files to cache...")
-            val modelPath = copyAssetToCache("grapheme_ctc_android.onnx")
+            val modelPath = copyAssetToCache("model_quantized.onnx")
+            // val modelPath = copyAssetToCache("grapheme_ctc_android.onnx")
             Log.d("ASR", "  → Model path: $modelPath")
-            copyAssetToCache("grapheme_ctc_android.onnx.data")
+            // copyAssetToCache("grapheme_ctc_android.onnx.data")
 
             // The ONNX model internally references this filename
-            copyAssetToCache("grapheme_ctc_android.onnx.data", "wav2vec2_sanskrit_ctc.onnx.data")
+            // copyAssetToCache("grapheme_ctc_android.onnx.data", "wav2vec2_sanskrit_ctc.onnx.data")
 
             Log.d("ASR", "  → Creating ONNX session with NNAPI accelerator...")
             val sessionOptions = OrtSession.SessionOptions()
