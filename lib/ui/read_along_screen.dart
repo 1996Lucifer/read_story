@@ -96,7 +96,9 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
     // Schedule update after 3 seconds of inactivity (batch updates)
     _progressUpdateTimer = Timer(const Duration(seconds: 3), () async {
       final statsService = UserStatsService();
-      final language = widget.story.language == StoryLanguage.sanskrit ? 'sanskrit' : 'hindi';
+      final language = widget.story.language == StoryLanguage.sanskrit
+          ? 'sanskrit'
+          : 'hindi';
       await statsService.trackStoryReading(
         storyId: widget.story.id,
         language: language,
@@ -167,7 +169,8 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
     // Final progress update before disposing
     _progressUpdateTimer?.cancel();
     final statsService = UserStatsService();
-    final language = widget.story.language == StoryLanguage.sanskrit ? 'sanskrit' : 'hindi';
+    final language =
+        widget.story.language == StoryLanguage.sanskrit ? 'sanskrit' : 'hindi';
     statsService.trackStoryReading(
       storyId: widget.story.id,
       language: language,
@@ -293,7 +296,8 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
     }
 
     // Track story reading start
-    final language = widget.story.language == StoryLanguage.sanskrit ? 'sanskrit' : 'hindi';
+    final language =
+        widget.story.language == StoryLanguage.sanskrit ? 'sanskrit' : 'hindi';
     await statsService.trackStoryReading(
       storyId: widget.story.id,
       language: language,
@@ -883,7 +887,8 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
     // Uses UserStatsService for offline-first sync to Firebase
     final statsService = UserStatsService();
     final correctWords = _scores.values.where((s) => s >= 0.7).length;
-    final language = widget.story.language == StoryLanguage.sanskrit ? 'sanskrit' : 'hindi';
+    final language =
+        widget.story.language == StoryLanguage.sanskrit ? 'sanskrit' : 'hindi';
 
     // Track with language-specific counts
     await statsService.incrementWordsRead(correctWords, language: language);
@@ -971,7 +976,7 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
         child: SizedBox.expand(
           child: Lottie.asset(
               'assets/animations/tutor/story_celebration.lottie',
-              fit: BoxFit.cover,
+              fit: BoxFit.contain,
               repeat: false,
               decoder: customDecoder),
         ),
@@ -1172,7 +1177,9 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
                     return Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: Icon(
-                        earned ? Icons.star_rounded : Icons.star_outline_rounded,
+                        earned
+                            ? Icons.star_rounded
+                            : Icons.star_outline_rounded,
                         color: earned
                             ? const Color(0xFFFFA000)
                             : const Color(0xFFD1D5DB),

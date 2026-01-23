@@ -78,14 +78,6 @@ void main() async {
     DeviceOrientation.portraitDown,
   ]);
 
-  // Set system UI overlay style for immersive dark theme
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: Color(0xFF0D0D1A),
-    systemNavigationBarIconBrightness: Brightness.light,
-  ));
-
   runApp(const ReadAlongApp());
 }
 
@@ -190,7 +182,8 @@ class _ReadAlongAppState extends State<ReadAlongApp> {
           centerTitle: true,
         ),
       ),
-      home: const SplashScreen(),
+      home: const AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle.dark, child: SplashScreen()),
       routes: {
         '/admin': (context) => const RemoteConfigAdminScreen(),
       },

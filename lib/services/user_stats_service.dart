@@ -43,6 +43,10 @@ class UserStatsService {
   static const String _keyRecentStories = 'recent_stories';
   static const String _keyReadingProgress = 'reading_progress';
   static const String _keyStoryStars = 'story_stars';
+  // Cached profile info to avoid redundant Firebase calls
+  static const String _keyCachedEmail = '_cached_email';
+  static const String _keyCachedDisplayName = '_cached_display_name';
+  static const String _keyCachedPhotoUrl = '_cached_photo_url';
 
   /// Get reference to user document
   DocumentReference<Map<String, dynamic>>? get _userDoc {
@@ -126,17 +130,54 @@ class UserStatsService {
         }
 
         await _userDoc!.set(userData);
+        // Cache profile info for future comparison
+        if (_authService.email != null) {
+          await prefs.setString(_keyCachedEmail, _authService.email!);
+        }
+        if (_authService.displayName != null) {
+          await prefs.setString(_keyCachedDisplayName, _authService.displayName!);
+        }
+        if (_authService.photoUrl != null) {
+          await prefs.setString(_keyCachedPhotoUrl, _authService.photoUrl!);
+        }
         print('✅ User document created in Firestore with defaults');
       } else {
-        print('👤 initializeUser: Doc exists, updating profile info only.');
-        // Only update profile info (minimal write)
-        await _userDoc!.update({
-          'email': _authService.email,
-          'displayName': _authService.displayName,
-          'photoUrl': _authService.photoUrl,
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-        print('✅ User profile updated');
+        print('👤 initializeUser: Doc exists, checking if profile changed...');
+        // Check if profile info changed before making Firebase call
+        final cachedEmail = prefs.getString(_keyCachedEmail);
+        final cachedDisplayName = prefs.getString(_keyCachedDisplayName);
+        final cachedPhotoUrl = prefs.getString(_keyCachedPhotoUrl);
+
+        final currentEmail = _authService.email;
+        final currentDisplayName = _authService.displayName;
+        final currentPhotoUrl = _authService.photoUrl;
+
+        final profileChanged = cachedEmail != currentEmail ||
+            cachedDisplayName != currentDisplayName ||
+            cachedPhotoUrl != currentPhotoUrl;
+
+        if (profileChanged) {
+          // Only update profile info if it changed (minimal write)
+          await _userDoc!.update({
+            'email': currentEmail,
+            'displayName': currentDisplayName,
+            'photoUrl': currentPhotoUrl,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+          // Cache the new profile info locally
+          if (currentEmail != null) {
+            await prefs.setString(_keyCachedEmail, currentEmail);
+          }
+          if (currentDisplayName != null) {
+            await prefs.setString(_keyCachedDisplayName, currentDisplayName);
+          }
+          if (currentPhotoUrl != null) {
+            await prefs.setString(_keyCachedPhotoUrl, currentPhotoUrl);
+          }
+          print('✅ User profile updated (changed)');
+        } else {
+          print('✅ User profile unchanged, skipping Firebase update');
+        }
       }
     } catch (e, stack) {
       print('⚠️ Failed to initialize user: $e');
@@ -932,6 +973,10 @@ class UserStatsService {
     await prefs.remove(_keyReadingProgress);
     await prefs.remove(_keyStoryStars);
     await prefs.remove('_last_synced_words');
+    // Clear cached profile info
+    await prefs.remove(_keyCachedEmail);
+    await prefs.remove(_keyCachedDisplayName);
+    await prefs.remove(_keyCachedPhotoUrl);
 
     print('✅ All local stats cleared');
   }

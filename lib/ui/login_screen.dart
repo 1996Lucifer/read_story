@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 import 'package:read_story/util/extension.dart';
@@ -77,39 +79,69 @@ class _LoginScreenState extends State<LoginScreen>
         return;
       }
 
-      // Initialize user in Firestore
-      await _userStatsService.initializeUser();
-
-      // Sync stats from Firestore
-      await _userStatsService.syncStatsFromFirestore();
-
-      if (!mounted) return;
-
-      // Check if tutorial has been completed
-      final tutorialCompleted = await _prefsService.isTutorialCompleted();
-
-      if (!mounted) return;
-
-      // Navigate to appropriate screen
-      if (!tutorialCompleted) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (context) => const LanguageSelectionScreen(),
-          ),
-        );
-      } else {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (context) => const HomeScreen(),
-          ),
-        );
-      }
+      await _handleSuccessfulLogin();
     } catch (e) {
       setState(() {
         _isLoading = false;
         _errorMessage = 'Sign in failed. Please try again.';
       });
       print('Sign in error: $e');
+    }
+  }
+
+  Future<void> _signInWithApple() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final userCredential = await _authService.signInWithApple();
+
+      if (userCredential == null) {
+        setState(() {
+          _isLoading = false;
+        });
+        return;
+      }
+
+      await _handleSuccessfulLogin();
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+        _errorMessage = 'Apple Sign in failed. Please try again.';
+      });
+      print('Apple Sign in error: $e');
+    }
+  }
+
+  Future<void> _handleSuccessfulLogin() async {
+    // Initialize user in Firestore
+    await _userStatsService.initializeUser();
+
+    // Sync stats from Firestore
+    await _userStatsService.syncStatsFromFirestore();
+
+    if (!mounted) return;
+
+    // Check if tutorial has been completed
+    final tutorialCompleted = await _prefsService.isTutorialCompleted();
+
+    if (!mounted) return;
+
+    // Navigate to appropriate screen
+    if (!tutorialCompleted) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (context) => const LanguageSelectionScreen(),
+        ),
+      );
+    } else {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (context) => const HomeScreen(),
+        ),
+      );
     }
   }
 
@@ -161,7 +193,8 @@ class _LoginScreenState extends State<LoginScreen>
                           width: 60,
                           height: 60,
                           decoration: BoxDecoration(
-                            color: AppDesign.primaryPurple.withValues(alpha: 0.15),
+                            color:
+                                AppDesign.primaryPurple.withValues(alpha: 0.15),
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -173,7 +206,8 @@ class _LoginScreenState extends State<LoginScreen>
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
-                            color: AppDesign.primaryPurple.withValues(alpha: 0.2),
+                            color:
+                                AppDesign.primaryPurple.withValues(alpha: 0.2),
                             shape: BoxShape.circle,
                           ),
                         ),
@@ -272,6 +306,11 @@ class _LoginScreenState extends State<LoginScreen>
                   // Login button - Green style matching the design
                   _buildLoginButton(),
 
+                  if (Platform.isIOS) ...[
+                    const SizedBox(height: 16),
+                    _buildAppleLoginButton(),
+                  ],
+
                   const SizedBox(height: 20),
 
                   // Terms text
@@ -300,77 +339,101 @@ class _LoginScreenState extends State<LoginScreen>
   Widget _buildLoginButton() {
     return GestureDetector(
       onTap: _isLoading ? null : _signInWithGoogle,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(vertical: 18),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              AppDesign.primaryPurple,
-              AppDesign.primaryPurple.withValues(alpha: 0.85),
-            ],
+      child: _buildButtonContainer(
+        color: AppDesign.primaryPurple,
+        icon: Container(
+          width: 24,
+          height: 24,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(4),
           ),
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: AppDesign.primaryPurple.withValues(alpha: 0.4),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
-            ),
-          ],
+          padding: const EdgeInsets.all(4),
+          child: Image.network(
+            'https://www.google.com/favicon.ico',
+            width: 16,
+            height: 16,
+            errorBuilder: (context, error, stackTrace) {
+              return const Text(
+                'G',
+                style: TextStyle(
+                  color: AppDesign.primaryPurple,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
+              );
+            },
+          ),
         ),
-        child: _isLoading
-            ? const Center(
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+        text: 'Continue with Google',
+        textColor: Colors.white,
+      ),
+    );
+  }
+
+  Widget _buildAppleLoginButton() {
+    return GestureDetector(
+      onTap: _isLoading ? null : _signInWithApple,
+      child: _buildButtonContainer(
+        color: Colors.black,
+        icon: const Icon(
+          Icons.apple,
+          color: Colors.white,
+          size: 28,
+        ),
+        text: 'Continue with Apple',
+        textColor: Colors.white,
+      ),
+    );
+  }
+
+  Widget _buildButtonContainer({
+    required Color color,
+    required Widget icon,
+    required String text,
+    required Color textColor,
+  }) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 18),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: color.withOpacity(0.4),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: _isLoading
+          ? const Center(
+              child: SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.5,
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                ),
+              ),
+            )
+          : Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                icon,
+                const SizedBox(width: 12),
+                Text(
+                  text,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: textColor,
                   ),
                 ),
-              )
-            : Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  // Google icon
-                  Container(
-                    width: 24,
-                    height: 24,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    padding: const EdgeInsets.all(4),
-                    child: Image.network(
-                      'https://www.google.com/favicon.ico',
-                      width: 16,
-                      height: 16,
-                      errorBuilder: (context, error, stackTrace) {
-                        return const Text(
-                          'G',
-                          style: TextStyle(
-                            color: AppDesign.primaryPurple,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  const Text(
-                    'Continue with Google',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
-                    ),
-                  ),
-                ],
-              ),
-      ),
+              ],
+            ),
     );
   }
 }

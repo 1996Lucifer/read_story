@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_tts/flutter_tts.dart';
 
@@ -18,6 +19,35 @@ class TtsService {
   bool get isSpeaking => _isSpeaking;
   bool get isInitialized => _isInitialized;
 
+  /// Update TTS handlers (can be called even after initialization)
+  void _updateHandlers({
+    Function()? onStart,
+    Function()? onComplete,
+    Function(String)? onError,
+  }) {
+    _tts.setStartHandler(() {
+      print('🔊 TTS started');
+      _isSpeaking = true;
+      onStart?.call();
+    });
+
+    _tts.setCompletionHandler(() {
+      print('✅ TTS completed');
+      _isSpeaking = false;
+      _ttsCompleter?.complete();
+      _ttsCompleter = null;
+      onComplete?.call();
+    });
+
+    _tts.setErrorHandler((msg) {
+      print('❌ TTS error: $msg');
+      _isSpeaking = false;
+      _ttsCompleter?.complete();
+      _ttsCompleter = null;
+      onError?.call(msg);
+    });
+  }
+
   /// Initialize TTS with Samsung device compatibility
   Future<void> initialize({
     String language = 'hi-IN',
@@ -28,44 +58,56 @@ class TtsService {
     Function()? onComplete,
     Function(String)? onError,
   }) async {
+    // Always update callbacks even if already initialized
+    // This ensures new screens get their callbacks registered
+    _updateHandlers(onStart: onStart, onComplete: onComplete, onError: onError);
+
     if (_isInitialized) {
-      print('⚠️ TTS already initialized');
+      print('⚠️ TTS already initialized, updated callbacks only');
       return;
     }
 
     try {
       // Platform specific initialization
       if (!kIsWeb) {
-        // CRITICAL: Samsung devices default to com.samsung.SMT which causes silence
-        // Must explicitly set Google TTS engine for Samsung devices
-        final engines = await _tts.getEngines.timeout(
-          const Duration(seconds: 3),
-          onTimeout: () {
-            print('⚠️ getEngines timed out, using default engine');
-            return [];
-          },
-        );
-        print('📱 Available TTS engines: $engines');
+        if (Platform.isIOS) {
+          // iOS-specific: Set shared audio instance for better compatibility
+          await _tts.setSharedInstance(true);
+          print('📱 iOS: Set shared audio instance');
+        }
+        if (Platform.isAndroid) {
+          // CRITICAL: Samsung devices default to com.samsung.SMT which causes silence
+          // Must explicitly set Google TTS engine for Samsung devices
+          final engines = await _tts.getEngines.timeout(
+            const Duration(seconds: 3),
+            onTimeout: () {
+              print('⚠️ getEngines timed out, using default engine');
+              return [];
+            },
+          );
+          print('📱 Available TTS engines: $engines');
 
-        final defaultEngine = await _tts.getDefaultEngine.timeout(
-          const Duration(seconds: 2),
-          onTimeout: () {
-            print('⚠️ getDefaultEngine timed out');
-            return 'unknown';
-          },
-        );
-        print('📱 Default TTS engine: $defaultEngine');
+          final defaultEngine = await _tts.getDefaultEngine.timeout(
+            const Duration(seconds: 2),
+            onTimeout: () {
+              print('⚠️ getDefaultEngine timed out');
+              return 'unknown';
+            },
+          );
+          print('📱 Default TTS engine: $defaultEngine');
 
-        // Force Google TTS engine (works reliably on all devices)
-        if (engines.contains('com.google.android.tts')) {
-          await _tts.setEngine('com.google.android.tts');
-          print('✅ Using Google TTS engine');
-        } else if (engines.contains('com.samsung.SMT')) {
-          // Samsung TTS as fallback (but may not work on newer devices)
-          await _tts.setEngine('com.samsung.SMT');
-          print('⚠️ Using Samsung TTS engine (may not work)');
-        } else {
-          print('⚠️ No preferred TTS engine found, using default: $defaultEngine');
+          // Force Google TTS engine (works reliably on all devices)
+          if (engines.contains('com.google.android.tts')) {
+            await _tts.setEngine('com.google.android.tts');
+            print('✅ Using Google TTS engine');
+          } else if (engines.contains('com.samsung.SMT')) {
+            // Samsung TTS as fallback (but may not work on newer devices)
+            await _tts.setEngine('com.samsung.SMT');
+            print('⚠️ Using Samsung TTS engine (may not work)');
+          } else {
+            print(
+                '⚠️ No preferred TTS engine found, using default: $defaultEngine');
+          }
         }
       }
 
@@ -94,28 +136,7 @@ class TtsService {
       await _tts.setVolume(volume);
       await _tts.awaitSpeakCompletion(false); // Don't use await mode (causes crashes)
 
-      // Set up handlers
-      _tts.setStartHandler(() {
-        print('🔊 TTS started');
-        _isSpeaking = true;
-        onStart?.call();
-      });
-
-      _tts.setCompletionHandler(() {
-        print('✅ TTS completed');
-        _isSpeaking = false;
-        _ttsCompleter?.complete();
-        _ttsCompleter = null;
-        onComplete?.call();
-      });
-
-      _tts.setErrorHandler((msg) {
-        print('❌ TTS error: $msg');
-        _isSpeaking = false;
-        _ttsCompleter?.complete();
-        _ttsCompleter = null;
-        onError?.call(msg);
-      });
+      // Handlers already set up via _updateHandlers call at start of initialize()
 
       _isInitialized = true;
       print('✅ TTS service initialized successfully');
@@ -176,11 +197,15 @@ class TtsService {
         print('🔧 TTS fix: "$text" → "$fixedText"');
       }
 
+      // Debug: Log what we're about to speak
+      print('🗣️ TTS speaking: "$fixedText"');
+
       // Create a new completer for this speech
       _ttsCompleter = Completer<void>();
 
       // Start speaking
-      await _tts.speak(fixedText);
+      final result = await _tts.speak(fixedText);
+      print('🔊 TTS speak() returned: $result');
 
       // Wait for completion handler to be called
       await _ttsCompleter!.future;
