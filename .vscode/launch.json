@@ -36,7 +36,11 @@
             "type": "dart",
             "args": [
                 "-d",
-                "chrome"
+                "chrome",
+                "--web-port",
+                "8000",
+                "--web-hostname",
+                "127.0.0.1",
             ]
         }
     ]

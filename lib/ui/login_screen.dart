@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 import 'package:read_story/util/extension.dart';
@@ -306,7 +307,7 @@ class _LoginScreenState extends State<LoginScreen>
                   // Login button - Green style matching the design
                   _buildLoginButton(),
 
-                  if (Platform.isIOS) ...[
+                  if (!kIsWeb && Platform.isIOS) ...[
                     const SizedBox(height: 16),
                     _buildAppleLoginButton(),
                   ],
@@ -402,7 +403,7 @@ class _LoginScreenState extends State<LoginScreen>
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: color.withOpacity(0.4),
+            color: color.withValues(alpha: 0.4),
             blurRadius: 20,
             offset: const Offset(0, 8),
           ),

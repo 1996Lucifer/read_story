@@ -116,13 +116,15 @@ class TtsService {
         final languages = await _tts.getLanguages.timeout(
           const Duration(seconds: 2),
           onTimeout: () {
-            print('⚠️ getLanguages timed out after 2 seconds, skipping language check');
+            print(
+                '⚠️ getLanguages timed out after 2 seconds, skipping language check');
             return [];
           },
         );
         print('📱 Available languages: ${languages.length} total');
         if (languages.isNotEmpty && !languages.contains(language)) {
-          print('⚠️ WARNING: $language not available! Available: ${languages.take(10).join(", ")}');
+          print(
+              '⚠️ WARNING: $language not available! Available: ${languages.take(10).join(", ")}');
         }
       } catch (e) {
         print('⚠️ Failed to get languages (non-critical): $e');
@@ -134,7 +136,14 @@ class TtsService {
       await _tts.setSpeechRate(speechRate);
       await _tts.setPitch(pitch);
       await _tts.setVolume(volume);
-      await _tts.awaitSpeakCompletion(false); // Don't use await mode (causes crashes)
+
+      // On Web, awaitSpeakCompletion(true) can cause issues depending on browser policy
+      // It is safer to use false and rely on completion handlers
+      if (!kIsWeb) {
+        await _tts.awaitSpeakCompletion(true);
+      } else {
+        await _tts.awaitSpeakCompletion(false);
+      }
 
       // Handlers already set up via _updateHandlers call at start of initialize()
 
