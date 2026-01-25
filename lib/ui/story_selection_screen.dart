@@ -27,7 +27,6 @@ class _StorySelectionScreenState extends State<StorySelectionScreen> {
   List<Story> _allStories = [];
   List<Story> _continueReadingStories = [];
   Map<String, int> _storyStars = {};
-  bool _isLoading = true;
 
   @override
   void initState() {
@@ -50,7 +49,6 @@ class _StorySelectionScreenState extends State<StorySelectionScreen> {
     if (StoryService.isInitialized) {
       setState(() {
         _allStories = StoryService.preloadedStories;
-        _isLoading = false;
       });
     } else {
       // Fallback: load stories if not pre-loaded (shouldn't happen normally)
@@ -65,7 +63,6 @@ class _StorySelectionScreenState extends State<StorySelectionScreen> {
       if (mounted) {
         setState(() {
           _allStories = stories;
-          _isLoading = false;
         });
       }
     } catch (e) {
@@ -74,7 +71,6 @@ class _StorySelectionScreenState extends State<StorySelectionScreen> {
       if (mounted) {
         setState(() {
           _allStories = StoryLibrary.allStories;
-          _isLoading = false;
         });
       }
     }

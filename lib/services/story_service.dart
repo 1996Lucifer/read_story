@@ -68,6 +68,7 @@ class StoryService {
     await remoteConfig.setDefaults({
       _remoteConfigKey: '[]',
       'game_words': '{}',
+      'varna_words': '[]',
       'app_version_config': _defaultAppVersionConfigJson,
       'content_sync_config': _defaultContentSyncConfigJson,
     });

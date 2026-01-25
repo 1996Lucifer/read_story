@@ -29,14 +29,16 @@ class ReadAlongChannel {
   /// Set target words for the current sentence
   /// This tells the native side which words to listen for
   /// language: 'sanskrit' or 'hindi' to choose recognition engine
+  /// mode: 'word', 'sentence', or 'fluent' to adjust matching logic
   static Future<void> setTargetWords(List<String> words,
-      {String language = 'sanskrit'}) async {
+      {String language = 'sanskrit', String mode = 'word'}) async {
     if (kIsWeb) {
       WebAsrController().setTargetWords(words, language: language);
     } else {
       await _method.invokeMethod('setTargetWords', {
         'words': words,
         'language': language,
+        'mode': mode,
       });
     }
   }

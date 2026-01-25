@@ -63,6 +63,8 @@ class PreferencesService {
     final modeString = _prefs?.getString(_keyReadingMode);
     if (modeString == 'word') {
       return ReadingMode.word;
+    } else if (modeString == 'fluent') {
+      return ReadingMode.fluent;
     }
     return ReadingMode.sentence; // Default to sentence mode
   }

@@ -32,6 +32,7 @@ class StreamingASR: NSObject, FlutterStreamHandler {
     private var wordScores = [Int: Float]()
     private var currentWordIndex = 0
     private var currentLanguage = "sanskrit"
+    private var currentMode = "word"
 
     // Speech Framework (Hindi)
     private let speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "hi-IN"))
@@ -111,7 +112,8 @@ class StreamingASR: NSObject, FlutterStreamHandler {
                 return
             }
             let language = args["language"] as? String ?? "sanskrit"
-            setTargetWords(words: words, language: language)
+            let mode = args["mode"] as? String ?? "word"
+            setTargetWords(words: words, language: language, mode: mode)
             accumulatedText = ""
             wordScores.removeAll()
             currentWordIndex = 0
@@ -228,10 +230,11 @@ class StreamingASR: NSObject, FlutterStreamHandler {
         }
     }
 
-    private func setTargetWords(words: [String], language: String) {
+    private func setTargetWords(words: [String], language: String, mode: String = "word") {
         targetWords = words
         currentLanguage = language
-        print("ASR: 🎯 Target words set: \(words.count) | Language: \(language)")
+        currentMode = mode
+        print("ASR: 🎯 Target words set: \(words.count) | Language: \(language) | Mode: \(mode)")
         if words.count > 0 {
             print("ASR: 🎯 First 3 words: \(words.prefix(3))")
         }
@@ -530,8 +533,16 @@ class StreamingASR: NSObject, FlutterStreamHandler {
             print("ASR: 🔀 Variations: \(accVariations)")
         }
 
+        // Determine matching window based on mode
         let windowStart = currentWordIndex
-        let windowEnd = min(currentWordIndex + 3, targetWords.count)
+        var lookahead = 3
+        if currentMode == "fluent" {
+            lookahead = 6
+        } else if currentMode == "word" { // Actually varna mode is detected differently in Android but here let's stick to 3 for word unless single char
+            lookahead = 3
+        }
+
+        let windowEnd = min(currentWordIndex + lookahead, targetWords.count)
 
         for i in windowStart..<windowEnd {
             let target = AudioUtils.normalizeText(targetWords[i]).lowercased()

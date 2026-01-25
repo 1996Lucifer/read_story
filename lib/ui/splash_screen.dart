@@ -9,6 +9,7 @@ import '../services/app_version_service.dart';
 import '../services/auth_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/preferences_service.dart';
+import '../services/game_words_service.dart';
 import '../services/story_service.dart';
 import '../services/tts_service.dart';
 import '../services/user_stats_service.dart';
@@ -76,7 +77,12 @@ class _SplashScreenState extends State<SplashScreen>
     await Future.delayed(const Duration(seconds: 3));
 
     // Ensure TTS and stories are loaded before proceeding
+    // Note: StoryService.preloadStories fetches Remote Config, so we must wait for it
+    // before initializing services that depend on Remote Config (like GameWordsService)
     await Future.wait([ttsInitFuture, storyPreloadFuture]);
+
+    // Now safe to fetch dependent config
+    await GameWordsService().getVarnaWords();
 
     if (!mounted) return;
 
@@ -267,8 +273,7 @@ class _SplashScreenState extends State<SplashScreen>
                           vertical: 10,
                         ),
                         decoration: BoxDecoration(
-                          color:
-                              AppDesign.primaryPurple.withValues(alpha: 0.1),
+                          color: AppDesign.primaryPurple.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(25),
                           border: Border.all(
                             color:

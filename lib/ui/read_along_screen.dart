@@ -81,7 +81,6 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
   TutorState _tutorState = TutorState.idle;
   String _tutorMessage = '';
   Timer? _messageTimer;
-  int _consecutiveCorrect = 0;
 
   // ================= STATS =================
   DateTime? _startTime;
@@ -242,7 +241,9 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
   }
 
   // ================= LOAD SENTENCE =================
-  Future<void> _loadSentence() async {
+  /// Load the sentence for reading.
+  /// [resetProgress] - If true, starts fresh without loading saved progress (for "Read Again")
+  Future<void> _loadSentence({bool resetProgress = false}) async {
     // Build words list (for tracking) and display list (for UI)
     // This is FAST and shows UI immediately
     _words = [];
@@ -271,28 +272,32 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
     _scores.clear();
     _attempts.clear();
     _repeatCount = 0;
-    _consecutiveCorrect = 0;
+    _currentWordIndex = 0;
 
-    // Load reading progress if available
+    // Load reading progress if available (skip if resetProgress is true for "Read Again")
     final statsService = UserStatsService();
-    final progress = await statsService.getStoryProgress(widget.story.id);
-    if (progress != null && progress['wordPosition'] != null) {
-      final savedPosition = progress['wordPosition'] as int;
-      // Resume from saved position (but don't exceed word count)
-      _currentWordIndex = savedPosition < _words.length ? savedPosition : 0;
+    if (!resetProgress) {
+      final progress = await statsService.getStoryProgress(widget.story.id);
+      if (progress != null && progress['wordPosition'] != null) {
+        final savedPosition = progress['wordPosition'] as int;
+        // Resume from saved position (but don't exceed word count)
+        // Also don't resume if story was completed (savedPosition == _words.length)
+        if (savedPosition < _words.length) {
+          _currentWordIndex = savedPosition;
 
-      // Restore word scores if available (for green/red word markers)
-      if (progress['wordScores'] != null) {
-        final savedScores = progress['wordScores'] as Map<String, dynamic>;
-        for (final entry in savedScores.entries) {
-          final wordIndex = int.tryParse(entry.key);
-          if (wordIndex != null && wordIndex < _words.length) {
-            _scores[wordIndex] = (entry.value as num).toDouble();
+          // Restore word scores if available (for green/red word markers)
+          if (progress['wordScores'] != null) {
+            final savedScores = progress['wordScores'] as Map<String, dynamic>;
+            for (final entry in savedScores.entries) {
+              final wordIndex = int.tryParse(entry.key);
+              if (wordIndex != null && wordIndex < _words.length) {
+                _scores[wordIndex] = (entry.value as num).toDouble();
+              }
+            }
           }
         }
+        // If savedPosition >= _words.length (story was completed), start fresh with _currentWordIndex = 0
       }
-    } else {
-      _currentWordIndex = 0;
     }
 
     // Track story reading start
@@ -314,6 +319,7 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
       _words,
       language:
           widget.story.language == StoryLanguage.hindi ? 'hindi' : 'sanskrit',
+      mode: widget.readingMode.name,
     );
     ReadAlongChannel
         .clearBuffer(); // Clear accumulated text from previous attempt
@@ -355,7 +361,14 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
       return true;
     }
 
-    // NORMAL MODE: Check if all words have been completed (either recognized >= 0.7 or failed after max attempts)
+    // NORMAL MODE: Check if all words have been completed
+
+    // BUG FIX: If currentWordIndex has reached or passed the end of words,
+    // consider the story "read through" - user has attempted all words
+    // Words with low scores will be marked for practice in the completion dialog
+    if (_currentWordIndex >= _words.length) {
+      return true;
+    }
 
     // A word is "done" if it's properly recognized (>= 0.7)
     // OR if it failed after max attempts (score <= 0.35 AND attempts >= 3)
@@ -599,62 +612,70 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
         // Check if current word just crossed 0.7 threshold
         if (oldScore < 0.7 && currentScore >= 0.7) {
           justAdvanced = true;
-          _consecutiveCorrect++;
 
-          final shouldSpeak =
-              _consecutiveCorrect % 2 == 0 || _consecutiveCorrect == 1;
+          // Advance to next word without appraisal
+          setState(() {
+            _currentWordIndex++;
+            _repeatCount = 0;
+          });
+          ReadAlongChannel.setCurrentWordIndex(_currentWordIndex);
+          _resetAutoSpeakTimer();
 
-          if (shouldSpeak) {
-            await _stop();
-            setState(() {
-              _tutorState = TutorState.correct;
-              _tutorMessage = TutorMessageService.getWordCorrectMessage(
-                  widget.story.language);
-            });
-            await Future.delayed(const Duration(milliseconds: 50));
-            await _speakAndWait(_tutorMessage);
-
-            setState(() {
-              _currentWordIndex++;
-              _repeatCount = 0;
-            });
-            ReadAlongChannel.setCurrentWordIndex(_currentWordIndex);
-
-            if (_currentWordIndex >= _words.length && _sentenceDone()) {
-              await _onSentenceDone();
-              return;
-            }
-
-            await _safeResumeListening();
+          if (_currentWordIndex >= _words.length && _sentenceDone()) {
+            await _onSentenceDone();
             return;
-          } else {
-            setState(() {
-              _tutorState = TutorState.correct;
-              _tutorMessage = TutorMessageService.getWordCorrectMessage(
-                  widget.story.language);
-            });
-            await Future.delayed(const Duration(milliseconds: 30));
+          }
+        }
+      } else {
+        setState(() {
+          _mic = rms;
+        });
+      }
+    } else if (widget.readingMode == ReadingMode.fluent) {
+      // FLUENT MODE: Same as sentence mode but allows SKIPPING words
+      if (scoresList != null && scoresList.isNotEmpty) {
+        final Map<int, double> oldScores = Map.from(_scores);
 
-            setState(() {
-              _currentWordIndex++;
-              _repeatCount = 0;
-            });
-            ReadAlongChannel.setCurrentWordIndex(_currentWordIndex);
-            _resetAutoSpeakTimer();
+        setState(() {
+          _mic = rms;
+          for (int i = 0; i < scoresList.length && i < _words.length; i++) {
+            final oldScore = _scores[i] ?? 0.0;
+            _scores[i] = max(oldScore, scoresList[i]);
+          }
+        });
 
-            Future.delayed(const Duration(milliseconds: 500), () {
-              if (mounted) {
-                setState(() {
-                  _tutorState = TutorState.idle;
-                  _tutorMessage = '';
-                });
-              }
-            });
+        // Find the LATEST word that was newly recognized
+        int? lastNewlyRecognizedIndex;
+        for (int i = _currentWordIndex;
+            i < _words.length && i < scoresList.length;
+            i++) {
+          final oldScore = oldScores[i] ?? 0.0;
+          final newScore = _scores[i] ?? 0.0;
+          if (oldScore < 0.7 && newScore >= 0.7) {
+            lastNewlyRecognizedIndex = i;
+          }
+        }
 
-            if (_currentWordIndex >= _words.length && _sentenceDone()) {
-              await _onSentenceDone();
-              return;
-            }
+        // AUTO-SKIP LOGIC: If a future word is recognized, jump to it!
+        // Unlike sentence mode, we DON'T check for gaps.
+        if (lastNewlyRecognizedIndex != null) {
+          justAdvanced = true;
+
+          // Mark skipped words as failed/practice (yellow/red) ??
+          // For now, leave them as is (user might go back, or they stay white/red)
+          // But we DO advance the cursor to catch up with the user
+
+          setState(() {
+            _currentWordIndex = lastNewlyRecognizedIndex! + 1;
+            _repeatCount = 0;
+          });
+          ReadAlongChannel.setCurrentWordIndex(_currentWordIndex);
+          _updateReadingProgress();
+          _resetAutoSpeakTimer();
+
+          if (_currentWordIndex >= _words.length && _sentenceDone()) {
+            await _onSentenceDone();
+            return;
           }
         }
       } else {
@@ -712,82 +733,20 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
         // Check if any word was just recognized AND we can safely advance
         if (lastNewlyRecognizedIndex != null) {
           justAdvanced = true;
-          _consecutiveCorrect++;
 
-          // Speak celebration every 2-3 words to avoid too much interruption
-          final shouldSpeak =
-              _consecutiveCorrect % 2 == 0 || _consecutiveCorrect == 1;
+          // Advance to next word without appraisal
+          setState(() {
+            _currentWordIndex = lastNewlyRecognizedIndex! + 1;
+            _repeatCount = 0; // Reset repeat count for next word
+          });
+          ReadAlongChannel.setCurrentWordIndex(_currentWordIndex);
+          _updateReadingProgress(); // Track progress
+          _resetAutoSpeakTimer();
 
-          if (shouldSpeak) {
-            // IMPORTANT: Stop listening immediately to prevent ASR from picking up TTS
-            await _stop();
-
-            // Update visual state immediately
-            setState(() {
-              _tutorState = TutorState.correct;
-              _tutorMessage = TutorMessageService.getWordCorrectMessage(
-                  widget.story.language);
-            });
-
-            // Brief moment to show green (just enough to see it)
-            await Future.delayed(const Duration(milliseconds: 50));
-
-            // Speak celebration
-            await _speakAndWait(_tutorMessage);
-
-            // Move to next word after the last recognized word
-            setState(() {
-              _currentWordIndex = lastNewlyRecognizedIndex! + 1;
-              _repeatCount = 0; // Reset repeat count for next word
-            });
-            ReadAlongChannel.setCurrentWordIndex(_currentWordIndex);
-
-            // Check if we're done
-            if (_currentWordIndex >= _words.length && _sentenceDone()) {
-              await _onSentenceDone();
-              return;
-            }
-
-            // Safely resume listening after TTS completes
-            await _safeResumeListening();
-            return; // Exit early to avoid processing more events during celebration
-          } else {
-            // Visual update only, no speech - move quickly to next word
-            setState(() {
-              _tutorState = TutorState.correct;
-              _tutorMessage = TutorMessageService.getWordCorrectMessage(
-                  widget.story.language);
-            });
-
-            // Very brief pause to show green color
-            await Future.delayed(const Duration(milliseconds: 30));
-
-            // Move to next word after the last recognized word
-            setState(() {
-              _currentWordIndex = lastNewlyRecognizedIndex! + 1;
-              _repeatCount = 0; // Reset repeat count for next word
-            });
-            ReadAlongChannel.setCurrentWordIndex(_currentWordIndex);
-            _updateReadingProgress(); // Track progress
-
-            // IMPORTANT: Reset auto-speak timer for the new word
-            _resetAutoSpeakTimer();
-
-            // Clear message after duration and return to idle
-            Future.delayed(const Duration(milliseconds: 500), () {
-              if (mounted) {
-                setState(() {
-                  _tutorState = TutorState.idle;
-                  _tutorMessage = '';
-                });
-              }
-            });
-
-            // Check if we're done
-            if (_currentWordIndex >= _words.length && _sentenceDone()) {
-              await _onSentenceDone();
-              return;
-            }
+          // Check if we're done
+          if (_currentWordIndex >= _words.length && _sentenceDone()) {
+            await _onSentenceDone();
+            return;
           }
         } // End of lastNewlyRecognizedIndex check
       } else {
@@ -800,9 +759,10 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
 
     _updateVad(rms);
 
-    // AUTO-SKIP: Only for sentence mode - ensure cursor is on next unmatched word
+    // AUTO-SKIP: Ensure cursor is on next unmatched word
     // In word mode, strictly advance one word at a time
-    if (widget.readingMode == ReadingMode.sentence) {
+    if (widget.readingMode == ReadingMode.sentence ||
+        widget.readingMode == ReadingMode.fluent) {
       // This runs at the end of every score update to catch any missed skips
       // BUT: Don't run if we just advanced in this same update (prevents double-skipping)
       if (!justAdvanced &&
@@ -928,7 +888,6 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
     // Reset state for practice mode
     _sentenceAdvancing = false;
     _repeatCount = 0;
-    _consecutiveCorrect = 0;
     _isPracticeMode = true; // Enter practice mode
 
     // Move cursor to first word that needs practice
@@ -1279,7 +1238,7 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
                         child: ElevatedButton(
                           onPressed: () async {
                             Navigator.of(context).pop();
-                            await _loadSentence();
+                            await _loadSentence(resetProgress: true);
                             await _speakGreeting(); // Speak greeting and start listening
                           },
                           style: ElevatedButton.styleFrom(
@@ -1388,7 +1347,7 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
                         child: ElevatedButton(
                           onPressed: () async {
                             Navigator.of(context).pop();
-                            await _loadSentence();
+                            await _loadSentence(resetProgress: true);
                             await _speakGreeting(); // Speak greeting and start listening
                           },
                           style: ElevatedButton.styleFrom(

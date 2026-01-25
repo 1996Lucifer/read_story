@@ -7,9 +7,9 @@ import '../services/preferences_service.dart';
 import '../services/story_service.dart';
 import '../widgets/app_version_popup.dart';
 import '../widgets/new_content_sync_popup.dart';
+import 'games_hub_screen.dart';
 import 'settings_screen.dart';
 import 'story_selection_screen.dart';
-import 'word_scramble_game_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -25,7 +25,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   final List<Widget> _screens = [
     const StorySelectionScreen(),
-    const WordScrambleGameScreen(),
+    const GamesHubScreen(),
     const SettingsScreen(),
   ];
 
@@ -245,52 +245,55 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   )
                 : null,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 450),
-                switchInCurve: Curves.easeInOutCubic,
-                switchOutCurve: Curves.easeInOutCubic,
-                transitionBuilder: (child, animation) {
-                  return FadeTransition(
-                    opacity: animation,
-                    child: ScaleTransition(
-                      scale: animation,
-                      child: child,
-                    ),
-                  );
-                },
-                child: Icon(
-                  icon,
-                  key: ValueKey(isSelected),
-                  color: isSelected ? color : const Color(0xFF94A3B8),
-                  size: 22,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 450),
+                  switchInCurve: Curves.easeInOutCubic,
+                  switchOutCurve: Curves.easeInOutCubic,
+                  transitionBuilder: (child, animation) {
+                    return FadeTransition(
+                      opacity: animation,
+                      child: ScaleTransition(
+                        scale: animation,
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: Icon(
+                    icon,
+                    key: ValueKey(isSelected),
+                    color: isSelected ? color : const Color(0xFF94A3B8),
+                    size: 22,
+                  ),
                 ),
-              ),
-              AnimatedSize(
-                duration: const Duration(milliseconds: 450),
-                curve: Curves.easeInOutCubic,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: isSelected
-                      ? [
-                          const SizedBox(width: 8),
-                          Text(
-                            label,
-                            style: TextStyle(
-                              color: color,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.3,
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 450),
+                  curve: Curves.easeInOutCubic,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: isSelected
+                        ? [
+                            const SizedBox(width: 8),
+                            Text(
+                              label,
+                              style: TextStyle(
+                                color: color,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.3,
+                              ),
                             ),
-                          ),
-                        ]
-                      : [const SizedBox.shrink()],
+                          ]
+                        : [const SizedBox.shrink()],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

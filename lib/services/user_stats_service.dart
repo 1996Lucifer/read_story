@@ -1,4 +1,4 @@
-import 'dart:async';
+import 'dart:async' show Timer, TimeoutException;
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -68,7 +68,13 @@ class UserStatsService {
     try {
       final prefs = await SharedPreferences.getInstance();
       print('👤 initializeUser: Checking Firestore doc...');
-      final doc = await _userDoc!.get();
+      final doc = await _userDoc!.get().timeout(
+        const Duration(seconds: 10),
+        onTimeout: () {
+          print('⚠️ Firestore get() timed out after 10s');
+          throw TimeoutException('Firestore get() timed out');
+        },
+      );
 
       if (!doc.exists) {
         print('👤 initializeUser: Doc does not exist, creating new default...');
@@ -204,7 +210,13 @@ class UserStatsService {
     }
 
     try {
-      final doc = await _userDoc!.get();
+      final doc = await _userDoc!.get().timeout(
+        const Duration(seconds: 10),
+        onTimeout: () {
+          print('⚠️ Firestore smartSync get() timed out after 10s');
+          throw TimeoutException('Firestore smartSync get() timed out');
+        },
+      );
       if (!doc.exists) {
         print('⚠️ smartSyncFromFirestore: User doc does not exist!');
         return;

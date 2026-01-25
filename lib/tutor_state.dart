@@ -4,4 +4,5 @@ enum TutorState {
   thinking,
   correct,
   incorrect,
+  speaking,
 }

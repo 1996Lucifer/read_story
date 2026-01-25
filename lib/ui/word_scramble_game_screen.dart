@@ -226,152 +226,177 @@ class _WordScrambleGameScreenState extends State<WordScrambleGameScreen> {
       body: ScreenBackground(
         color: AppDesign.primaryPurple,
         child: SafeArea(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: CustomScrollView(
+            physics: const BouncingScrollPhysics(),
+            slivers: [
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Column(
                   children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Row(
+                            children: [
+                              IconButton(
+                                onPressed: () => Navigator.pop(context),
+                                icon: const Icon(Icons.arrow_back_rounded),
+                                color: AppDesign.textPrimary,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(),
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                l10n?.gameWordScramble ?? 'Word Scramble',
+                                style: const TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppDesign.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: AppDesign.primaryPurple
+                                  .withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: AppDesign.primaryPurple
+                                    .withValues(alpha: 0.3),
+                              ),
+                            ),
+                            child: Text(
+                              '${l10n?.gameScore ?? 'Score'}: $_score',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: AppDesign.primaryPurple,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     Text(
-                      l10n?.gameWordScramble ?? 'Word Scramble',
+                      l10n?.gameFillBlanks ?? 'Tap letters to fill the blanks',
                       style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                        color: AppDesign.textPrimary,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: AppDesign.primaryPurple.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: AppDesign.primaryPurple.withValues(alpha: 0.3),
-                        ),
-                      ),
-                      child: Text(
-                        '${l10n?.gameScore ?? 'Score'}: $_score',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: AppDesign.primaryPurple,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Text(
-                l10n?.gameFillBlanks ?? 'Tap letters to fill the blanks',
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: AppDesign.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 16),
-              // Tutor: speaks the word only when tapped (tap to hear)
-              Transform.scale(
-                scale: 0.88,
-                child: ReadingTutor(
-                  state: _tutorState,
-                  message: _tutorSpokenText,
-                  onTap: () => _speakWord(_currentWord),
-                ),
-              ),
-              const SizedBox(height: 20),
-              // Blanks
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  runSpacing: 8,
-                  spacing: 8,
-                  children: List.generate(_filledBlanks.length, (i) {
-                    final c = _filledBlanks[i];
-                    return _BlankTile(
-                      character: c,
-                      onTap: () => _onBlankTapped(i),
-                    );
-                  }),
-                ),
-              ),
-              const SizedBox(height: 32),
-              // Letter pool
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  runSpacing: 10,
-                  spacing: 10,
-                  children: List.generate(_letterPool.length, (i) {
-                    return _LetterChip(
-                      letter: _letterPool[i],
-                      onTap: () => _onLetterTapped(_letterPool[i], i),
-                    );
-                  }),
-                ),
-              ),
-              const Spacer(),
-              // Feedback
-              if (_showSuccess)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.check_circle, color: AppDesign.primaryGreen, size: 28),
-                      const SizedBox(width: 8),
-                      Text(
-                        l10n?.gameCorrect ?? 'Correct!',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: AppDesign.primaryGreen,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if (_showWrong)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.cancel, color: AppDesign.accentRed, size: 28),
-                      const SizedBox(width: 8),
-                      Text(
-                        l10n?.gameWrong ?? 'Try again',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: AppDesign.accentRed,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              // Buttons (Clear and Next; Check runs automatically when all blanks are filled)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 100),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: _GameButton(
-                        label: l10n?.gameClear ?? 'Clear',
-                        icon: Icons.refresh_rounded,
-                        onPressed: _clear,
+                        fontSize: 14,
                         color: AppDesign.textSecondary,
                       ),
                     ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: _GameButton(
-                        label: l10n?.gameNext ?? 'Next',
-                        icon: Icons.skip_next_rounded,
-                        onPressed: _nextWord,
-                        color: AppDesign.primaryGreen,
+                    const SizedBox(height: 16),
+                    // Tutor: speaks the word only when tapped (tap to hear)
+                    Transform.scale(
+                      scale: 0.88,
+                      child: ReadingTutor(
+                        state: _tutorState,
+                        message: _tutorSpokenText,
+                        onTap: () => _speakWord(_currentWord),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    // Blanks
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Wrap(
+                        alignment: WrapAlignment.center,
+                        runSpacing: 8,
+                        spacing: 8,
+                        children: List.generate(_filledBlanks.length, (i) {
+                          final c = _filledBlanks[i];
+                          return _BlankTile(
+                            character: c,
+                            onTap: () => _onBlankTapped(i),
+                          );
+                        }),
+                      ),
+                    ),
+                    const SizedBox(height: 32),
+                    // Letter pool
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Wrap(
+                        alignment: WrapAlignment.center,
+                        runSpacing: 10,
+                        spacing: 10,
+                        children: List.generate(_letterPool.length, (i) {
+                          return _LetterChip(
+                            letter: _letterPool[i],
+                            onTap: () => _onLetterTapped(_letterPool[i], i),
+                          );
+                        }),
+                      ),
+                    ),
+                    const Spacer(),
+                    // Feedback
+                    if (_showSuccess)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.check_circle,
+                                color: AppDesign.primaryGreen, size: 28),
+                            const SizedBox(width: 8),
+                            Text(
+                              l10n?.gameCorrect ?? 'Correct!',
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                color: AppDesign.primaryGreen,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (_showWrong)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.cancel,
+                                color: AppDesign.accentRed, size: 28),
+                            const SizedBox(width: 8),
+                            Text(
+                              l10n?.gameWrong ?? 'Try again',
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                color: AppDesign.accentRed,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    // Buttons (Clear and Next; Check runs automatically when all blanks are filled)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _GameButton(
+                              label: l10n?.gameClear ?? 'Clear',
+                              icon: Icons.refresh_rounded,
+                              onPressed: _clear,
+                              color: AppDesign.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: _GameButton(
+                              label: l10n?.gameNext ?? 'Next',
+                              icon: Icons.skip_next_rounded,
+                              onPressed: _nextWord,
+                              color: AppDesign.primaryGreen,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],

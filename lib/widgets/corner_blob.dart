@@ -370,19 +370,21 @@ class ScreenBackground extends StatelessWidget {
         // Main content
         child,
 
-        // Corner blob decoration
+        // Corner blob decoration (IgnorePointer so it doesn't block taps on UI elements)
         if (showCornerBlob)
           Positioned(
             top: 0,
             right: 0,
-            child: CornerBlob(
-              color: color,
-              width: cornerBlobWidth,
-              height: cornerBlobHeight,
+            child: IgnorePointer(
+              child: CornerBlob(
+                color: color,
+                width: cornerBlobWidth,
+                height: cornerBlobHeight,
+              ),
             ),
           ),
 
-        // Floating decorative circles
+        // Floating decorative circles (IgnorePointer so they don't block taps)
         if (showFloatingCircles) ..._buildFloatingCircles(),
       ],
     );
@@ -396,10 +398,12 @@ class ScreenBackground extends StatelessWidget {
           bottom: circle.bottom,
           left: circle.left,
           right: circle.right,
-          child: FloatingCircle(
-            color: circle.color ?? color,
-            size: circle.size,
-            opacity: circle.opacity,
+          child: IgnorePointer(
+            child: FloatingCircle(
+              color: circle.color ?? color,
+              size: circle.size,
+              opacity: circle.opacity,
+            ),
           ),
         );
       }).toList();
@@ -410,19 +414,23 @@ class ScreenBackground extends StatelessWidget {
       Positioned(
         top: 150,
         left: -30,
-        child: FloatingCircle(
-          color: color,
-          size: 80,
-          opacity: 0.12,
+        child: IgnorePointer(
+          child: FloatingCircle(
+            color: color,
+            size: 80,
+            opacity: 0.12,
+          ),
         ),
       ),
       Positioned(
         bottom: 100,
         right: -20,
-        child: FloatingCircle(
-          color: color,
-          size: 60,
-          opacity: 0.1,
+        child: IgnorePointer(
+          child: FloatingCircle(
+            color: color,
+            size: 60,
+            opacity: 0.1,
+          ),
         ),
       ),
     ];

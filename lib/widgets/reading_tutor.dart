@@ -8,11 +8,14 @@ class ReadingTutor extends StatelessWidget {
   final VoidCallback? onTap;
   final String? message;
 
+  final double size;
+
   const ReadingTutor({
     super.key,
     this.state = TutorState.idle,
     this.onTap,
     this.message,
+    this.size = 150,
   });
 
   String _animationForState() {
@@ -48,8 +51,8 @@ class ReadingTutor extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
-        width: 180,
-        height: 180,
+        width: size,
+        height: size,
         child: Lottie.asset(
           _animationForState(),
           fit: BoxFit.contain,

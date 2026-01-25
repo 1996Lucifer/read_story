@@ -66,6 +66,8 @@ class MainActivity : FlutterActivity() {
     private val wordScores = mutableMapOf<Int, Float>()
     private var currentWordIndex = 0
     private var currentLanguage = "sanskrit" // Track current language (sanskrit or hindi)
+    private var currentMode = "word" // Track reading mode (word, sentence, fluent)
+    private var isVarnaMode = false // Track if targets are single characters (varna practice)
 
     // Google SpeechRecognizer for Hindi
     private var speechRecognizer: SpeechRecognizer? = null
@@ -171,8 +173,9 @@ class MainActivity : FlutterActivity() {
                     "setTargetWords" -> {
                         val words = call.argument<List<String>>("words")
                         val language = call.argument<String>("language") ?: "sanskrit"
+                        val mode = call.argument<String>("mode") ?: "word"
                         if (words != null) {
-                            setTargetWords(words, language)
+                            setTargetWords(words, language, mode)
                             accumulatedText = ""
                             wordScores.clear()
                             currentWordIndex = 0
@@ -400,7 +403,7 @@ class MainActivity : FlutterActivity() {
                     // Don't restart on ERROR_NO_MATCH (7) - just means silence
                     if (isRecording && currentLanguage == "hindi" && error != SpeechRecognizer.ERROR_NO_MATCH) {
                         restartRecognizerWithDelay()
-                    } else if (error == SpeechRecognizer.ERROR_NO_MATCH) {
+                    } else if (isRecording && error == SpeechRecognizer.ERROR_NO_MATCH) {
                         // For no match, restart with longer delay
                         restartRecognizerWithDelay()
                     }
@@ -478,6 +481,8 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun restartRecognizerWithDelay() {
+        if (!isRecording) return
+
         val currentTime = System.currentTimeMillis()
         val timeSinceLastRestart = currentTime - lastRestartTime
 
@@ -487,15 +492,27 @@ class MainActivity : FlutterActivity() {
                 Thread.sleep(RESTART_DELAY_MS - timeSinceLastRestart)
                 if (isRecording && currentLanguage == "hindi") {
                     runOnUiThread {
-                        speechRecognizer?.startListening(recognizerIntent)
-                        lastRestartTime = System.currentTimeMillis()
+                        if (isRecording) {
+                             try {
+                                speechRecognizer?.startListening(recognizerIntent)
+                                lastRestartTime = System.currentTimeMillis()
+                             } catch (e: Exception) {
+                                 Log.e("ASR", "❌ Error restarting listener: ${e.message}")
+                             }
+                        }
                     }
                 }
             }
         } else {
             // Enough time has passed, restart immediately
-            speechRecognizer?.startListening(recognizerIntent)
-            lastRestartTime = currentTime
+            if (isRecording) {
+                 try {
+                    speechRecognizer?.startListening(recognizerIntent)
+                    lastRestartTime = currentTime
+                 } catch (e: Exception) {
+                     Log.e("ASR", "❌ Error restarting listener: ${e.message}")
+                 }
+            }
         }
     }
 
@@ -511,10 +528,17 @@ class MainActivity : FlutterActivity() {
         return outFile.absolutePath
     }
 
-    private fun setTargetWords(words: List<String>, language: String) {
+    private fun setTargetWords(words: List<String>, language: String, mode: String = "word") {
         targetWords = words
         currentLanguage = language
-        Log.d("ASR", "🎯 Target words set: ${words.joinToString(" ")} | Language: $language")
+        currentMode = mode
+
+        // Detect varna mode: if most targets are single characters (1-2 chars after normalization)
+        // This enables word-by-word matching instead of sentence mode for varna practice
+        val shortTargets = words.count { normalizeText(it).length <= 2 }
+        isVarnaMode = shortTargets > words.size / 2  // More than half are short = varna mode
+
+        Log.d("ASR", "🎯 Target words set: ${words.joinToString()} | Language: $language | VarnaMode: $isVarnaMode")
 
         // Initialize SpeechRecognizer for Hindi
         if (language == "hindi") {
@@ -826,8 +850,9 @@ class MainActivity : FlutterActivity() {
             // ============================================================================
             // SANDHI PROCESSING - Only process if we have speech and actual text
             // Skip sandhi processing during silence to save CPU on low-end devices
+            // Also SKIP in Varna Mode - we want to match individual sound units, not merge them
             // ============================================================================
-            val processedText = if (recognized.isNotEmpty() && rms > SPEECH_THRESHOLD && ::sandhiProcessor.isInitialized) {
+            val processedText = if (recognized.isNotEmpty() && rms > SPEECH_THRESHOLD && ::sandhiProcessor.isInitialized && !isVarnaMode) {
                 val sandhiProcessed = sandhiProcessor.processSandhi(recognized, targetWords)
                 if (LOG_BUFFER_DETAILS && sandhiProcessed != recognized) {
                     Log.d("ASR", "🔄 Sandhi: '$recognized' → '$sandhiProcessed'")
@@ -929,14 +954,36 @@ class MainActivity : FlutterActivity() {
             Log.d("ASR", "🔄 Testing ${accVariations.size} sandhi variations")
         }
 
+        // Determine matching window based on mode
+        // VARNA MODE: Only check current word (single varna matching)
         // SENTENCE MODE: Check current word + next 2 words (3-word window)
-        // This prevents matching all occurrences of repeated words (e.g., "एतत्" appearing multiple times)
-        // Instead, words are matched sequentially as the user reads
         val windowStart = currentWordIndex
-        val windowEnd = minOf(currentWordIndex + 3, targetWords.size)
+        val windowEnd = when {
+            isVarnaMode -> minOf(currentWordIndex + 1, targetWords.size)  // Only current target
+            currentMode == "fluent" -> minOf(currentWordIndex + 6, targetWords.size) // 6-word lookahead for fluent
+            else -> minOf(currentWordIndex + 3, targetWords.size)  // 3-word lookahead for sentence
+        }
 
         if (LOG_BUFFER_DETAILS) {
-            Log.d("ASR", "🔍 SENTENCE MODE: Checking words[$windowStart..$windowEnd) - 3-word lookahead window")
+            val modeLabel = when {
+                isVarnaMode -> "VARNA MODE"
+                currentMode == "fluent" -> "FLUENT MODE"
+                else -> "SENTENCE MODE"
+            }
+            Log.d("ASR", "🔍 $modeLabel: Checking words[$windowStart..$windowEnd)")
+        }
+
+        // BUG FIX: When currentWordIndex reaches targetWords.size, the window is empty
+        // In this case, just return existing scores - all words have been processed
+        if (windowStart >= targetWords.size) {
+            if (LOG_BUFFER_DETAILS) {
+                Log.d("ASR", "📊 All words processed (currentIdx=$currentWordIndex >= total=${targetWords.size}), returning existing scores")
+            }
+            // Return preserved scores for all words
+            for (i in targetWords.indices) {
+                scores[i] = wordScores[i] ?: 0.0f
+            }
+            return scores
         }
 
         for (i in windowStart until windowEnd) {
@@ -956,8 +1003,11 @@ class MainActivity : FlutterActivity() {
             val isVeryShort = target.length <= 2
 
             // Require minimum buffer length for very short words to avoid noise matches
+            // VARNA MODE: Allow single char buffer to match single char target
             val minBufferLength = when {
-                target.length <= 1 -> 2   // Need at least 2 chars in buffer for single char match
+                isVarnaMode && target.length <= 1 -> 1   // Varna mode: allow 1 char buffer for 1 char target
+                isVarnaMode && target.length <= 2 -> 1   // Varna mode: allow 1 char buffer for 2 char target
+                target.length <= 1 -> 2   // Sentence mode: Need at least 2 chars in buffer for single char match
                 target.length <= 2 -> 2   // Allow 2 chars in buffer for 2 char match (relaxed for words like सः)
                 else -> 2                  // Default minimum
             }
@@ -973,7 +1023,14 @@ class MainActivity : FlutterActivity() {
             // Try matching against all sandhi variations
             for (variation in accVariations) {
                 // Method 1: Exact substring match with context-aware validation
-                if (variation.contains(target)) {
+                val containsTarget = variation.contains(target)
+
+                // Debug: Log contains check result for current word
+                if (LOG_BUFFER_DETAILS && i == currentWordIndex) {
+                    Log.d("ASR", "   🔎 Contains check: '$target' in '${variation.takeLast(30)}...' = $containsTarget")
+                }
+
+                if (containsTarget) {
                     val lengthRatio = target.length.toFloat() / variation.length
                     if (LOG_AUDIO_DETAILS) {
                         Log.d("ASR", "   ✓ Exact match found in variation! Length ratio: ${"%.2f".format(lengthRatio)}")
@@ -982,8 +1039,11 @@ class MainActivity : FlutterActivity() {
                     // For exact matches, use more lenient ratio check
                     // The key insight: if the word is exactly present as a substring,
                     // it's likely correct even if buried in a long buffer
+                    // VARNA MODE: Use very lenient ratios for single characters
                     val minRatio = when {
-                        target.length <= 1 -> 0.50f  // Single char needs 50% ratio
+                        isVarnaMode && target.length <= 1 -> 0.03f  // Varna mode: single char very lenient (1/30)
+                        isVarnaMode && target.length <= 2 -> 0.03f  // Varna mode: 2 chars very lenient
+                        target.length <= 1 -> 0.50f  // Sentence mode: Single char needs 50% ratio
                         target.length <= 2 -> 0.04f  // 2 chars: very lenient (2/50 = 0.04)
                         target.length <= 4 -> 0.05f  // Short words: very lenient (4/80 = 0.05)
                         target.length <= 6 -> 0.05f  // Medium words: very lenient (6/120 = 0.05)

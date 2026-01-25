@@ -7,6 +7,10 @@ enum ReadingMode {
   /// Sentence mode: User can read words in any order
   /// All words are recognized simultaneously (Google Read Story style)
   sentence,
+
+  /// Fluent mode (Beta): Like sentence mode but allows skipping words
+  /// and "catching up" to the user's current position more aggressively
+  fluent,
 }
 
 extension ReadingModeExtension on ReadingMode {
@@ -16,6 +20,8 @@ extension ReadingModeExtension on ReadingMode {
         return 'Word Mode';
       case ReadingMode.sentence:
         return 'Sentence Mode';
+      case ReadingMode.fluent:
+        return 'Fluent Mode (Beta)';
     }
   }
 
@@ -25,6 +31,8 @@ extension ReadingModeExtension on ReadingMode {
         return 'Listen to each word one by one';
       case ReadingMode.sentence:
         return 'Read words in any order';
+      case ReadingMode.fluent:
+        return 'Relaxed matching for fluent readers';
     }
   }
 
@@ -34,6 +42,8 @@ extension ReadingModeExtension on ReadingMode {
         return 'शब्द मोड';
       case ReadingMode.sentence:
         return 'वाक्य मोड';
+      case ReadingMode.fluent:
+        return 'धाराप्रवाह मोड (बीटा)';
     }
   }
 
@@ -43,6 +53,8 @@ extension ReadingModeExtension on ReadingMode {
         return 'एक-एक शब्द सुनें';
       case ReadingMode.sentence:
         return 'किसी भी क्रम में शब्द पढ़ें';
+      case ReadingMode.fluent:
+        return 'धाराप्रवाह पाठकों के लिए (Beta)';
     }
   }
 }
