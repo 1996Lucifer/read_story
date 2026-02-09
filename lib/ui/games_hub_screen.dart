@@ -3,8 +3,8 @@ import 'package:read_story/widgets/corner_blob.dart';
 
 import '../design_system.dart';
 import '../l10n/app_localizations.dart';
-import 'varna_practice_screen.dart';
 import 'varna_vichchhed_screen.dart';
+import 'varn_vinyas_game_screen.dart';
 import 'word_scramble_game_screen.dart';
 
 class GamesHubScreen extends StatelessWidget {
@@ -57,24 +57,24 @@ class GamesHubScreen extends StatelessWidget {
                         );
                       },
                     ),
+                    // const SizedBox(height: 20),
+                    // _GameCard(
+                    //   title: 'Varna Practice',
+                    //   description: 'Learn and practice characters.',
+                    //   icon: Icons.school_rounded,
+                    //   color: AppDesign.accentOrange,
+                    //   onTap: () {
+                    //     Navigator.push(
+                    //       context,
+                    //       MaterialPageRoute(
+                    //         builder: (context) => const VarnaPracticeScreen(),
+                    //       ),
+                    //     );
+                    //   },
+                    // ),
                     const SizedBox(height: 20),
                     _GameCard(
-                      title: 'Varna Practice',
-                      description: 'Learn and practice characters.',
-                      icon: Icons.school_rounded,
-                      color: AppDesign.accentOrange,
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const VarnaPracticeScreen(),
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 20),
-                    _GameCard(
-                      title: 'वर्ण-विच्छेद',
+                      title: 'वर्ण-विन्यास',
                       description:
                           'Break words into varnas (स्वप्न → स् + व् + अ...)',
                       icon: Icons.auto_fix_high_rounded,
@@ -84,6 +84,22 @@ class GamesHubScreen extends StatelessWidget {
                           context,
                           MaterialPageRoute(
                             builder: (context) => const VarnaVichchhedScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 20),
+                    _GameCard(
+                      title: 'वर्ण-संयोग',
+                      description:
+                          'Guess the word from varnas (स् + व् + अ... → ?)',
+                      icon: Icons.spellcheck_rounded,
+                      color: AppDesign.accentOrange,
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const VarnVinyasGameScreen(),
                           ),
                         );
                       },

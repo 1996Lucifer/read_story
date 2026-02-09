@@ -3,12 +3,12 @@ import 'package:flutter/material.dart';
 
 /// Extracted widget to avoid rebuilding the entire screen on mic updates
 class MicIndicator extends StatelessWidget {
-  final double mic;
+  final ValueNotifier<double> micLevel;
   final bool voiceActive;
 
   const MicIndicator({
     super.key,
-    required this.mic,
+    required this.micLevel,
     required this.voiceActive,
   });
 
@@ -42,15 +42,20 @@ class MicIndicator extends StatelessWidget {
             Expanded(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(10),
-                child: LinearProgressIndicator(
-                  value: min(mic * 30, 1.0),
-                  minHeight: 8,
-                  backgroundColor: const Color(0xFFE2E8F0),
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    voiceActive
-                        ? const Color(0xFF10B981)
-                        : const Color(0xFF3B82F6),
-                  ),
+                child: ValueListenableBuilder<double>(
+                  valueListenable: micLevel,
+                  builder: (context, value, child) {
+                    return LinearProgressIndicator(
+                      value: min(value * 30, 1.0),
+                      minHeight: 8,
+                      backgroundColor: const Color(0xFFE2E8F0),
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        voiceActive
+                            ? const Color(0xFF10B981)
+                            : const Color(0xFF3B82F6),
+                      ),
+                    );
+                  },
                 ),
               ),
             ),

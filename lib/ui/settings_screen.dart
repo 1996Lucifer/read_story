@@ -453,18 +453,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             icon: Icons.text_fields,
             isSelected: _readingMode == ReadingMode.word,
           ),
-          const SizedBox(height: 10),
-          _buildModeOption(
-            mode: ReadingMode.fluent,
-            title: _currentLanguage == 'hi' || _currentLanguage == 'sa'
-                ? ReadingMode.fluent.hindiName
-                : ReadingMode.fluent.displayName,
-            description: _currentLanguage == 'hi' || _currentLanguage == 'sa'
-                ? ReadingMode.fluent.hindiDescription
-                : ReadingMode.fluent.description,
-            icon: Icons.speed,
-            isSelected: _readingMode == ReadingMode.fluent,
-          ),
+          // const SizedBox(height: 10),
+          // _buildModeOption(
+          //   mode: ReadingMode.fluent,
+          //   title: _currentLanguage == 'hi' || _currentLanguage == 'sa'
+          //       ? ReadingMode.fluent.hindiName
+          //       : ReadingMode.fluent.displayName,
+          //   description: _currentLanguage == 'hi' || _currentLanguage == 'sa'
+          //       ? ReadingMode.fluent.hindiDescription
+          //       : ReadingMode.fluent.description,
+          //   icon: Icons.speed,
+          //   isSelected: _readingMode == ReadingMode.fluent,
+          // ),
         ],
       ),
     );

@@ -82,7 +82,9 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
     );
 
     await _ttsService.speak(greeting);
-    await _languageService.changeLanguage(_selectedLanguage);
+
+    if (!mounted) return;
+    await _languageService.changeLanguage(_selectedLanguage, context);
 
     await Future.delayed(const Duration(milliseconds: 800));
     if (mounted) {
@@ -204,7 +206,8 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
                               gradient: LinearGradient(
                                 colors: [
                                   AppDesign.primaryPurple,
-                                  AppDesign.primaryPurple.withValues(alpha: 0.85),
+                                  AppDesign.primaryPurple
+                                      .withValues(alpha: 0.85),
                                 ],
                               ),
                               borderRadius: BorderRadius.circular(16),
@@ -249,60 +252,60 @@ class _LanguageSelectionScreenState extends State<LanguageSelectionScreen> {
             ),
 
             // Tutor at bottom right
-          Positioned(
-            bottom: 20,
-            right: 10,
-            child: GestureDetector(
-              onTap: _greetUser,
-              child: SizedBox(
-                width: 150,
-                height: 150,
-                child: Stack(
-                  children: [
-                    Lottie.asset(
-                      _tutorState == TutorState.thinking
-                          ? 'assets/animations/tutor/speaking.lottie'
-                          : 'assets/animations/tutor/idle.lottie',
-                      width: 150,
-                      height: 150,
-                      fit: BoxFit.contain,
-                      decoder: customDecoder,
-                    ),
-                    if (_tutorMessage.isNotEmpty)
-                      Positioned(
-                        top: 0,
-                        right: 0,
-                        child: Container(
-                          constraints: const BoxConstraints(maxWidth: 100),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(12),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.1),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: Text(
-                            _tutorMessage,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: AppDesign.primaryPurple,
+            Positioned(
+              bottom: 20,
+              right: 10,
+              child: GestureDetector(
+                onTap: _greetUser,
+                child: SizedBox(
+                  width: 150,
+                  height: 150,
+                  child: Stack(
+                    children: [
+                      Lottie.asset(
+                        _tutorState == TutorState.thinking
+                            ? 'assets/animations/tutor/speaking.lottie'
+                            : 'assets/animations/tutor/idle.lottie',
+                        width: 150,
+                        height: 150,
+                        fit: BoxFit.contain,
+                        decoder: customDecoder,
+                      ),
+                      if (_tutorMessage.isNotEmpty)
+                        Positioned(
+                          top: 0,
+                          right: 0,
+                          child: Container(
+                            constraints: const BoxConstraints(maxWidth: 100),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.1),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
                             ),
-                            textAlign: TextAlign.center,
+                            child: Text(
+                              _tutorMessage,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: AppDesign.primaryPurple,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
           ],
         ),
       ),

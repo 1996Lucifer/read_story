@@ -19,6 +19,7 @@ import '../util/event_throttler.dart';
 import '../widgets/corner_blob.dart';
 import '../widgets/mic_indicator.dart';
 import '../widgets/reading_tutor.dart';
+import '../widgets/shimmer_progress_bar.dart';
 import '../widgets/word_grid.dart';
 
 class ReadAlongScreen extends StatefulWidget {
@@ -45,7 +46,7 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
   bool _isTtsSpeaking = false;
   bool _isLoading = true; // Show loading indicator initially
 
-  double _mic = 0.0;
+  final ValueNotifier<double> _micLevel = ValueNotifier(0.0);
 
   int _currentWordIndex = 0;
 
@@ -164,6 +165,7 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
     _eventThrottler?.dispose();
     ReadAlongChannel.stop();
     _pulseController.dispose();
+    _micLevel.dispose();
 
     // Final progress update before disposing
     _progressUpdateTimer?.cancel();
@@ -604,8 +606,8 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
         final currentScore = scoresList[_currentWordIndex];
         final oldScore = _scores[_currentWordIndex] ?? 0.0;
 
+        _micLevel.value = rms;
         setState(() {
-          _mic = rms;
           _scores[_currentWordIndex] = max(oldScore, currentScore);
         });
 
@@ -627,17 +629,15 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
           }
         }
       } else {
-        setState(() {
-          _mic = rms;
-        });
+        _micLevel.value = rms;
       }
     } else if (widget.readingMode == ReadingMode.fluent) {
       // FLUENT MODE: Same as sentence mode but allows SKIPPING words
       if (scoresList != null && scoresList.isNotEmpty) {
         final Map<int, double> oldScores = Map.from(_scores);
 
+        _micLevel.value = rms;
         setState(() {
-          _mic = rms;
           for (int i = 0; i < scoresList.length && i < _words.length; i++) {
             final oldScore = _scores[i] ?? 0.0;
             _scores[i] = max(oldScore, scoresList[i]);
@@ -679,9 +679,7 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
           }
         }
       } else {
-        setState(() {
-          _mic = rms;
-        });
+        _micLevel.value = rms;
       }
     } else {
       // SENTENCE MODE: Update ALL word scores simultaneously (Google Read Story style)
@@ -689,8 +687,8 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
         // Store old scores before updating to detect which words were newly recognized
         final Map<int, double> oldScores = Map.from(_scores);
 
+        _micLevel.value = rms;
         setState(() {
-          _mic = rms;
           // Update ALL word scores (not just current word)
           for (int i = 0; i < scoresList.length && i < _words.length; i++) {
             final oldScore = _scores[i] ?? 0.0;
@@ -751,9 +749,7 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
         } // End of lastNewlyRecognizedIndex check
       } else {
         // Just update mic level if no scores to process in sentence mode
-        setState(() {
-          _mic = rms;
-        });
+        _micLevel.value = rms;
       }
     } // End of sentence mode
 
@@ -815,7 +811,8 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
 
     setState(() {
       _isListening = false;
-      _mic = 0.0;
+      _isListening = false;
+      _micLevel.value = 0.0;
       _voiceActive = false;
       // Return to idle when stopping
       if (_tutorState == TutorState.listening) {
@@ -835,6 +832,34 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
     if (ratio >= 0.9) return 3;
     if (ratio >= 0.7) return 2;
     return 1; // At least 1 star for completing
+  }
+
+  String _getAccuracyMessage(int stars) {
+    if (widget.story.language == StoryLanguage.sanskrit) {
+      if (stars == 3) {
+        return "अत्युत्तमम्! भवतः उच्चारणं स्पष्टम् अस्ति।"; // Outstanding! Your pronunciation is clear.
+      } else if (stars == 2) {
+        return "उत्तमम् प्रयासः! भवान् प्रगच्छति।"; // Good effort! You are improving.
+      } else {
+        return "उत्तमम् यत्नम्! पुनः अभ्यासं कुर्वन्तु।"; // Great effort! Practice again.
+      }
+    } else if (widget.story.language == StoryLanguage.hindi) {
+      if (stars == 3) {
+        return "बहुत बढ़िया! आपका उच्चारण बहुत स्पष्ट है।";
+      } else if (stars == 2) {
+        return "अच्छा प्रयास! आप बेहतर कर रहे हैं।";
+      } else {
+        return "सुंदर प्रयास! अभ्यास से ही कुशलता आती है।";
+      }
+    } else {
+      if (stars == 3) {
+        return "Outstanding reading! 🌟 Your pronunciation is spot on.";
+      } else if (stars == 2) {
+        return "Good job! 👍 You're getting better.";
+      } else {
+        return "Great effort! 💪 Practice makes perfect.";
+      }
+    }
   }
 
   Future<void> _onSentenceDone() async {
@@ -868,15 +893,17 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
     );
 
     // Story complete!
+    final accuracyMessage = _getAccuracyMessage(stars);
+
     _updateTutorState(
       TutorState.correct,
-      TutorMessageService.getStoryCompleteMessage(widget.story.language),
+      accuracyMessage,
       speak: true,
     );
 
     // Show celebration animation overlay, then dialog
     await _showCelebrationAnimation();
-    _showCompletionDialog(stars: stars);
+    _showCompletionDialog(stars: stars, accuracyMessage: accuracyMessage);
 
     // Don't reset _sentenceAdvancing to prevent duplicate dialogs from buffered events
     // Flag will be reset if user taps "Read Again" (calls _loadSentence) or screen is disposed
@@ -1035,7 +1062,8 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
     }
   }
 
-  void _showCompletionDialog({required int stars}) {
+  void _showCompletionDialog(
+      {required int stars, required String accuracyMessage}) {
     // Calculate statistics - iterate through all words to include those with score 0.0
     final correctWords = List.generate(_words.length, (i) => _scores[i] ?? 0.0)
         .where((s) => s >= 0.7)
@@ -1126,7 +1154,22 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
                     decoration: TextDecoration.none,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(
+                    accuracyMessage,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Color(0xFF4B5563),
+                      fontSize: 15,
+                      height: 1.4,
+                      fontWeight: FontWeight.w500,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
 
                 // Stars (Google Read Along style)
                 Row(
@@ -1593,61 +1636,7 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
             duration: const Duration(milliseconds: 800),
             curve: Curves.easeOutCubic,
             builder: (context, value, child) {
-              return Container(
-                height: 8,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE2E8F0),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: Stack(
-                    children: [
-                      // Progress fill with gradient
-                      FractionallySizedBox(
-                        widthFactor: value,
-                        child: Container(
-                          decoration: const BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                Color(0xFF10B981),
-                                Color(0xFF059669),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      // Shimmer effect
-                      if (value < 1.0)
-                        FractionallySizedBox(
-                          widthFactor: value,
-                          child: TweenAnimationBuilder<double>(
-                            tween: Tween(begin: -1.0, end: 2.0),
-                            duration: const Duration(milliseconds: 1500),
-                            builder: (context, shimmerValue, child) {
-                              return Container(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment(shimmerValue - 1, 0),
-                                    end: Alignment(shimmerValue, 0),
-                                    colors: [
-                                      Colors.transparent,
-                                      Colors.white.withValues(alpha: 0.3),
-                                      Colors.transparent,
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
-                            onEnd: () {
-                              if (mounted && value < 1.0) setState(() {});
-                            },
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              );
+              return ShimmerProgressBar(value: value);
             },
           ),
         ],
@@ -1678,7 +1667,7 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
   // }
 
   Widget _buildMicIndicator() => MicIndicator(
-        mic: _mic,
+        micLevel: _micLevel,
         voiceActive: _voiceActive,
       );
 

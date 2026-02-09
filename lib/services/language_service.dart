@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'keyboard_helper_service.dart';
 
 class LanguageService extends ChangeNotifier {
   static const String _languageKey = 'selected_language';
@@ -26,11 +27,19 @@ class LanguageService extends ChangeNotifier {
     return _currentLocale!;
   }
 
-  Future<void> changeLanguage(String languageCode) async {
+  Future<void> changeLanguage(String languageCode,
+      [BuildContext? context]) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_languageKey, languageCode);
     _currentLocale = Locale(languageCode);
     notifyListeners();
+
+    // Show keyboard guidance if context is provided
+    if (context != null && context.mounted) {
+      // Import will be added at top of file
+      final keyboardHelper = KeyboardHelperService();
+      await keyboardHelper.showKeyboardGuidance(context, languageCode);
+    }
   }
 
   String getLanguageName(String code) {

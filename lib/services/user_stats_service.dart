@@ -68,13 +68,24 @@ class UserStatsService {
     try {
       final prefs = await SharedPreferences.getInstance();
       print('👤 initializeUser: Checking Firestore doc...');
-      final doc = await _userDoc!.get().timeout(
-        const Duration(seconds: 10),
-        onTimeout: () {
-          print('⚠️ Firestore get() timed out after 10s');
-          throw TimeoutException('Firestore get() timed out');
-        },
-      );
+      DocumentSnapshot<Map<String, dynamic>>? doc;
+      try {
+        doc = await _userDoc!.get().timeout(
+          const Duration(seconds: 5), // Reduced timeout for better UX
+          onTimeout: () {
+            print('⚠️ Firestore get() timed out after 5s - continuing with local data');
+            return throw TimeoutException('Firestore get() timed out');
+          },
+        );
+      } catch (e) {
+        if (e is TimeoutException) {
+          // If timed out, treat as offline/unavailable and continue with local data
+          // Don't throw, just return to let app proceed
+          print('⚠️ Timeout in initializeUser - treating as offline');
+          return;
+        }
+        rethrow;
+      }
 
       if (!doc.exists) {
         print('👤 initializeUser: Doc does not exist, creating new default...');
@@ -148,6 +159,78 @@ class UserStatsService {
         }
         print('✅ User document created in Firestore with defaults');
       } else {
+        // Restore local data if this is a fresh install (local tutorial flag missing)
+        // or if explicitly requested (we can rely on critical flags being missing)
+        // This fixes the issue where reinstalling the app shows tutorial again despite having an account
+        if (!prefs.containsKey(_keyTutorialCompleted)) {
+          print(
+              '🔄 initializeUser: Fresh install detected! Restoring user data from Firestore...');
+          final data = doc.data();
+
+          if (data != null) {
+            // Restore basics
+            if (data['tutorialCompleted'] != null) {
+              await prefs.setBool(
+                  _keyTutorialCompleted, data['tutorialCompleted']);
+            }
+            if (data['language'] != null) {
+              await prefs.setString(_keyLanguage, data['language']);
+            }
+            if (data['readingMode'] != null) {
+              await prefs.setString(_keyReadingMode, data['readingMode']);
+            }
+
+            // Restore Stats
+            await prefs.setInt(_keyTotalWordsRead, data['totalWordsRead'] ?? 0);
+            await prefs.setInt(_keyHindiWordsRead, data['hindiWordsRead'] ?? 0);
+            await prefs.setInt(
+                _keySanskritWordsRead, data['sanskritWordsRead'] ?? 0);
+
+            await prefs.setInt(
+                _keyTotalStoriesCompleted, data['totalStoriesCompleted'] ?? 0);
+            await prefs.setInt(
+                _keyHindiStoriesCompleted, data['hindiStoriesCompleted'] ?? 0);
+            await prefs.setInt(_keySanskritStoriesCompleted,
+                data['sanskritStoriesCompleted'] ?? 0);
+
+            await prefs.setInt(_keyStreakDays, data['streakDays'] ?? 0);
+            await prefs.setInt(
+                _keyHindiStreakDays, data['hindiStreakDays'] ?? 0);
+            await prefs.setInt(
+                _keySanskritStreakDays, data['sanskritStreakDays'] ?? 0);
+
+            if (data['lastReadDate'] != null) {
+              await prefs.setString(_keyLastReadDate, data['lastReadDate']);
+            }
+            if (data['hindiLastReadDate'] != null) {
+              await prefs.setString(
+                  _keyHindiLastReadDate, data['hindiLastReadDate']);
+            }
+            if (data['sanskritLastReadDate'] != null) {
+              await prefs.setString(
+                  _keySanskritLastReadDate, data['sanskritLastReadDate']);
+            }
+
+            // Restore complex objects
+            if (data['recentStories'] != null) {
+              await prefs.setString(
+                  _keyRecentStories, jsonEncode(data['recentStories']));
+            }
+            if (data['readingProgress'] != null) {
+              await prefs.setString(
+                  _keyReadingProgress, jsonEncode(data['readingProgress']));
+            }
+            if (data['storyStars'] != null) {
+              await prefs.setString(
+                  _keyStoryStars, jsonEncode(data['storyStars']));
+            }
+
+            // Mark sync as done recently to avoid immediate double-sync
+            await _syncQueue.updateLastSyncTime();
+            print('✅ User data restored from Firestore');
+          }
+        }
+
         print('👤 initializeUser: Doc exists, checking if profile changed...');
         // Check if profile info changed before making Firebase call
         final cachedEmail = prefs.getString(_keyCachedEmail);
@@ -210,13 +293,22 @@ class UserStatsService {
     }
 
     try {
-      final doc = await _userDoc!.get().timeout(
-        const Duration(seconds: 10),
-        onTimeout: () {
-          print('⚠️ Firestore smartSync get() timed out after 10s');
-          throw TimeoutException('Firestore smartSync get() timed out');
-        },
-      );
+      DocumentSnapshot<Map<String, dynamic>>? doc;
+      try {
+        doc = await _userDoc!.get().timeout(
+          const Duration(seconds: 5), // Reduced timeout
+          onTimeout: () {
+            print('⚠️ Firestore smartSync get() timed out after 5s');
+            return throw TimeoutException('Firestore smartSync get() timed out');
+          },
+        );
+      } catch (e) {
+        if (e is TimeoutException) {
+          print('⚠️ Timeout in smartSync - skipping sync');
+          return;
+        }
+        rethrow;
+      }
       if (!doc.exists) {
         print('⚠️ smartSyncFromFirestore: User doc does not exist!');
         return;

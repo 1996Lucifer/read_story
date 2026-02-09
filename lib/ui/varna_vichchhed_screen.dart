@@ -7,6 +7,8 @@ import 'package:read_story/tutor_state.dart';
 
 import '../design_system.dart';
 import '../services/game_words_service.dart';
+import '../services/keyboard_helper_service.dart';
+import '../services/language_service.dart';
 import '../services/tts_service.dart';
 import '../services/varna_decomposition_service.dart';
 import '../widgets/corner_blob.dart';
@@ -25,8 +27,9 @@ class _VarnaVichchhedScreenState extends State<VarnaVichchhedScreen>
     with WidgetsBindingObserver, TickerProviderStateMixin {
   final TtsService _ttsService = TtsService();
   final VarnaDecompositionService _decomposer = VarnaDecompositionService();
+  final KeyboardHelperService _keyboardHelper = KeyboardHelperService();
+  final LanguageService _languageService = LanguageService();
 
-  // Word list and navigation
   // Word list and navigation
   List<Map<String, dynamic>> _words = [];
   Map<String, dynamic>? _customWord; // For user-entered words
@@ -209,6 +212,9 @@ class _VarnaVichchhedScreenState extends State<VarnaVichchhedScreen>
   }
 
   void _showCustomInputDialog() {
+    final languageCode = _languageService.currentLocale?.languageCode ?? 'hi';
+    final placeholder = _keyboardHelper.getCustomWordPlaceholder(languageCode);
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -224,14 +230,21 @@ class _VarnaVichchhedScreenState extends State<VarnaVichchhedScreen>
             const SizedBox(height: 16),
             TextField(
               controller: _inputController,
+              keyboardType:
+                  _keyboardHelper.getInputTypeForLanguage(languageCode),
               decoration: InputDecoration(
-                hintText: 'e.g., नमस्ते',
+                hintText: placeholder,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
                 contentPadding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               ),
+              onTap: () async {
+                // Show keyboard guidance when opening custom word dialog
+                await _keyboardHelper.showKeyboardGuidance(
+                    context, languageCode);
+              },
               onSubmitted: (val) {
                 Navigator.pop(context);
                 _submitCustomWord(val);
@@ -530,7 +543,7 @@ class _VarnaVichchhedScreenState extends State<VarnaVichchhedScreen>
                             constraints: const BoxConstraints(),
                           ),
                           const Text(
-                            'वर्ण-विच्छेद',
+                            'वर्ण-विन्यास',
                             style: TextStyle(
                               color: AppDesign.textPrimary,
                               fontWeight: FontWeight.bold,
