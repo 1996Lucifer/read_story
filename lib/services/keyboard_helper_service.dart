@@ -100,9 +100,9 @@ class KeyboardHelperService {
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
-          Text('1. Settings खोलें'),
-          Text('2. General → Keyboard → Keyboards पर जाएं'),
-          Text('3. "Add New Keyboard" पर टैप करें'),
+          const Text('1. Settings खोलें'),
+          const Text('2. General → Keyboard → Keyboards पर जाएं'),
+          const Text('3. "Add New Keyboard" पर टैप करें'),
           Text('4. "$languageName" चुनें'),
           const SizedBox(height: 8),
           const Text(

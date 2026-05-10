@@ -634,7 +634,7 @@ class _VarnVinyasGameScreenState extends State<VarnVinyasGameScreen>
               width: 2,
             ),
           ),
-          child: Row(
+          child: const Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
@@ -642,7 +642,7 @@ class _VarnVinyasGameScreenState extends State<VarnVinyasGameScreen>
                 color: AppDesign.primaryGreen,
                 size: 24,
               ),
-              const SizedBox(width: 12),
+              SizedBox(width: 12),
               Expanded(
                 child: Text(
                   'बहुत बढ़िया! ✨',
