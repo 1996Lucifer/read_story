@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:read_story/services/word_sound_scorer.dart';
 import 'package:read_story/read_along_channel.dart';
 import 'package:read_story/tutor_state.dart';
 
@@ -199,7 +200,7 @@ class _VarnaPracticeScreenState extends State<VarnaPracticeScreen>
 
     if (scoresList != null && _currentIndex < scoresList.length) {
       final score = scoresList[_currentIndex]; // Check score for CURRENT word
-      if (score >= 0.7) {
+      if (score >= WordSoundScorer.passMark) {
         _onCorrect();
       }
     }

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:lottie/lottie.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:read_story/read_along_channel.dart';
+import 'package:read_story/services/word_sound_scorer.dart';
 import 'package:read_story/tutor_state.dart';
 import 'package:read_story/util/extension.dart';
 
@@ -358,7 +359,7 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
       // PRACTICE MODE: Strict - all words must be correctly recognized
       for (int i = 0; i < _words.length; i++) {
         final score = _scores[i] ?? 0.0;
-        if (score < 0.7) return false;
+        if (score < WordSoundScorer.passMark) return false;
       }
       return true;
     }
@@ -380,7 +381,7 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
       final attempts = _attempts[i] ?? 0;
 
       // Word is recognized
-      if (score >= 0.7) continue;
+      if (score >= WordSoundScorer.passMark) continue;
 
       // Word failed after max attempts (only happens in word mode or when it was current word)
       if (score <= 0.35 && attempts >= _maxAttemptsPerWord) continue;
@@ -438,7 +439,8 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
       if (_currentWordIndex >= _words.length) return;
 
       // Only skip if word is completely recognized (score >= 0.7)
-      if ((_scores[_currentWordIndex] ?? 0.0) >= 0.7) return;
+      if ((_scores[_currentWordIndex] ?? 0.0) >= WordSoundScorer.passMark)
+        return;
       if (_repeatCount >= _maxRepeats) return;
 
       _repeatCount++;
@@ -612,7 +614,8 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
         });
 
         // Check if current word just crossed 0.7 threshold
-        if (oldScore < 0.7 && currentScore >= 0.7) {
+        if (oldScore < WordSoundScorer.passMark &&
+            currentScore >= WordSoundScorer.passMark) {
           justAdvanced = true;
 
           // Advance to next word without appraisal
@@ -651,7 +654,8 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
             i++) {
           final oldScore = oldScores[i] ?? 0.0;
           final newScore = _scores[i] ?? 0.0;
-          if (oldScore < 0.7 && newScore >= 0.7) {
+          if (oldScore < WordSoundScorer.passMark &&
+              newScore >= WordSoundScorer.passMark) {
             lastNewlyRecognizedIndex = i;
           }
         }
@@ -704,7 +708,8 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
             i++) {
           final oldScore = oldScores[i] ?? 0.0;
           final newScore = _scores[i] ?? 0.0;
-          if (oldScore < 0.7 && newScore >= 0.7) {
+          if (oldScore < WordSoundScorer.passMark &&
+              newScore >= WordSoundScorer.passMark) {
             lastNewlyRecognizedIndex = i;
           }
         }
@@ -715,7 +720,7 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
           // This prevents skipping over unrecognized words
           bool canAdvance = true;
           for (int i = _currentWordIndex; i <= lastNewlyRecognizedIndex; i++) {
-            if ((_scores[i] ?? 0.0) < 0.7) {
+            if ((_scores[i] ?? 0.0) < WordSoundScorer.passMark) {
               canAdvance = false;
               break;
             }
@@ -763,11 +768,11 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
       // BUT: Don't run if we just advanced in this same update (prevents double-skipping)
       if (!justAdvanced &&
           _currentWordIndex < _words.length &&
-          (_scores[_currentWordIndex] ?? 0.0) >= 0.7) {
+          (_scores[_currentWordIndex] ?? 0.0) >= WordSoundScorer.passMark) {
         // Find next unmatched word
         int nextUnmatched = _currentWordIndex;
         while (nextUnmatched < _words.length &&
-            (_scores[nextUnmatched] ?? 0.0) >= 0.7) {
+            (_scores[nextUnmatched] ?? 0.0) >= WordSoundScorer.passMark) {
           nextUnmatched++;
         }
 
@@ -826,7 +831,7 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
   int _computeStarsFromScores() {
     if (_words.isEmpty) return 3;
     final correct = List.generate(_words.length, (i) => _scores[i] ?? 0.0)
-        .where((s) => s >= 0.7)
+        .where((s) => s >= WordSoundScorer.passMark)
         .length;
     final ratio = correct / _words.length;
     if (ratio >= 0.9) return 3;
@@ -871,7 +876,8 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
     // Update stats - save words read and increment stories completed
     // Uses UserStatsService for offline-first sync to Firebase
     final statsService = UserStatsService();
-    final correctWords = _scores.values.where((s) => s >= 0.7).length;
+    final correctWords =
+        _scores.values.where((s) => s >= WordSoundScorer.passMark).length;
     final language =
         widget.story.language == StoryLanguage.sanskrit ? 'sanskrit' : 'hindi';
 
@@ -1066,10 +1072,10 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
       {required int stars, required String accuracyMessage}) {
     // Calculate statistics - iterate through all words to include those with score 0.0
     final correctWords = List.generate(_words.length, (i) => _scores[i] ?? 0.0)
-        .where((s) => s >= 0.7)
+        .where((s) => s >= WordSoundScorer.passMark)
         .length;
     final partialWords = List.generate(_words.length, (i) => _scores[i] ?? 0.0)
-        .where((s) => s >= 0.5 && s < 0.7)
+        .where((s) => s >= 0.5 && s < WordSoundScorer.passMark)
         .length;
     final errorWords = List.generate(_words.length, (i) => _scores[i] ?? 0.0)
         .where((s) => s < 0.5)
@@ -1077,11 +1083,11 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
     final accuracy =
         _words.isEmpty ? 0.0 : (correctWords / _words.length * 100);
 
-    // Find words that need practice (score < 0.7)
+    // Find words that need practice: missed, or read but only close
     final wordsNeedingPractice = <int>[];
     for (int i = 0; i < _words.length; i++) {
       final score = _scores[i] ?? 0.0;
-      if (score < 0.7) {
+      if (score < WordSoundScorer.correctMark) {
         wordsNeedingPractice.add(i);
       }
     }
@@ -1542,7 +1548,8 @@ class _ReadAlongScreenState extends State<ReadAlongScreen>
   }
 
   Widget _buildHeader() {
-    final wordsRead = _scores.values.where((s) => s >= 0.7).length;
+    final wordsRead =
+        _scores.values.where((s) => s >= WordSoundScorer.passMark).length;
     final progress = _words.isEmpty ? 0.0 : wordsRead / _words.length;
 
     return Padding(

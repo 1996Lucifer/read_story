@@ -1,3 +1,57 @@
+// Lowers the sample rate without gaps between blocks. A windowed-sinc low-pass first removes the sounds
+// the lower rate can't hold; otherwise they would fold back as noise.
+class Downsampler {
+    constructor(fromRate, toRate) {
+        this.step = fromRate / toRate;
+        this.cutoff = Math.min(1, toRate / fromRate) * 0.94;
+        this.half = Math.ceil(16 * Math.max(1, this.step));
+        this.tail = new Float32Array(this.half); // silence before the first sample
+        this.position = this.half; // of the next output, in samples of tail + input
+        this.filters = new Map();
+    }
+
+    filter(fraction) {
+        const key = Math.round(fraction * 256);
+        let f = this.filters.get(key);
+        if (!f) {
+            const n = 2 * this.half;
+            f = new Float32Array(n);
+            let total = 0;
+            for (let i = 0; i < n; i++) {
+                const x = i - this.half + 1 - key / 256;
+                const y = Math.PI * x * this.cutoff;
+                const w = Math.abs(x) >= this.half ? 0 : 0.5 + 0.5 * Math.cos(Math.PI * x / this.half);
+                f[i] = (y === 0 ? 1 : Math.sin(y) / y) * w;
+                total += f[i];
+            }
+            for (let i = 0; i < n; i++) f[i] /= total;
+            this.filters.set(key, f);
+        }
+        return f;
+    }
+
+    push(input) {
+        if (this.step === 1) return input.slice();
+        const all = new Float32Array(this.tail.length + input.length);
+        all.set(this.tail);
+        all.set(input, this.tail.length);
+        const out = [];
+        let p = this.position;
+        while (Math.floor(p) + this.half < all.length) {
+            const at = Math.floor(p);
+            const f = this.filter(p - at);
+            let sum = 0;
+            for (let i = 0, j = at - this.half + 1; i < f.length; i++, j++) sum += f[i] * all[j];
+            out.push(sum);
+            p += this.step;
+        }
+        const keepFrom = Math.max(0, Math.floor(p) - this.half);
+        this.tail = all.slice(keepFrom);
+        this.position = p - keepFrom;
+        return Float32Array.from(out);
+    }
+}
+
 class WebASR {
     constructor() {
         this.session = null;
@@ -13,10 +67,67 @@ class WebASR {
         this.idToToken = {};
         this.targetRate = 16000;
         this.onResult = null;
+        // TinyASR (tinyasr_worker.js). While null, the ONNX model is used.
+        this.worker = null;
+        this.language = 'sa';
+        this.resetCount = 0; // text heard before the latest reset is ignored
+        this.lastRms = 0;
+        this.resampler = null;
+    }
+
+    // true: every result carries all text heard since the last reset, not just the newest piece.
+    get sendsFullText() {
+        return this.worker !== null;
+    }
+
+    initTinyAsr() {
+        return new Promise((resolve) => {
+            let worker;
+            try {
+                worker = new Worker('tinyasr_worker.js');
+            } catch (e) {
+                console.warn("WebASR: No worker", e);
+                resolve(false);
+                return;
+            }
+            const failed = (message) => {
+                console.warn("WebASR: TinyASR not available, using the ONNX model:", message);
+                worker.terminate();
+                resolve(false);
+            };
+            worker.onerror = (e) => failed(e.message);
+            worker.onmessage = ({ data }) => {
+                if (data.type === 'error') return failed(data.message);
+                worker.onerror = (e) => console.error("WebASR: TinyASR error", e.message);
+                worker.onmessage = ({ data }) => {
+                    if (data.type === 'error') {
+                        console.error("WebASR: TinyASR error", data.message);
+                    } else if (data.reset === this.resetCount && this.onResult) {
+                        this.onResult(this.lastRms, data.text);
+                    }
+                };
+                this.worker = worker;
+                console.log("WebASR: TinyASR ready");
+                resolve(true);
+            };
+            worker.postMessage({ type: 'init' });
+        });
+    }
+
+    setLanguage(code) {
+        this.language = code;
+    }
+
+    // Forget everything heard so far (retry, new sentence).
+    reset() {
+        this.resetCount++;
+        this.audioBuffer = [];
+        if (this.worker) this.worker.postMessage({ type: 'reset' });
     }
 
     async init() {
         console.log("WebASR: Initializing...");
+        if (await this.initTinyAsr()) return true;
 
         if (typeof ort === 'undefined') {
             console.error("WebASR: ONNX Runtime not available");
@@ -142,6 +253,7 @@ class WebASR {
 
             this.isRecording = true;
             this.audioBuffer = [];
+            this.resampler = null;
             console.log("WebASR: Recording started");
 
         } catch (e) {
@@ -174,6 +286,10 @@ class WebASR {
             this.audioContext.suspend().catch(e => console.warn("Error suspending context", e));
         }
 
+        if (this.isRecording && this.worker) {
+            this.worker.postMessage({ type: 'finish', reset: this.resetCount });
+        }
+
         this.isRecording = false;
         this.processor = null;
         this.source = null;
@@ -189,6 +305,11 @@ class WebASR {
         try {
             const inputData = e.inputBuffer.getChannelData(0); // Float32Array
             const contextRate = this.audioContext.sampleRate;
+
+            if (this.worker) {
+                this.sendToWorker(inputData, contextRate);
+                return;
+            }
 
             let pcmData = inputData;
             if (contextRate !== this.targetRate) {
@@ -222,6 +343,19 @@ class WebASR {
         } catch (e) {
             console.error("WebASR: Process audio error", e);
         }
+    }
+
+    sendToWorker(input, contextRate) {
+        let sum = 0;
+        for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
+        this.lastRms = Math.sqrt(sum / input.length);
+        if (!this.resampler) this.resampler = new Downsampler(contextRate, this.targetRate);
+        const pcm = this.resampler.push(input);
+        if (pcm.length) {
+            this.worker.postMessage(
+                { type: 'audio', pcm, language: this.language, reset: this.resetCount }, [pcm.buffer]);
+        }
+        if (this.onResult) this.onResult(this.lastRms, "");
     }
 
     async runInference(audioData, rms) {
@@ -277,10 +411,12 @@ class WebASR {
     }
 }
 
+if (typeof module !== 'undefined') module.exports = { Downsampler };
+
 // Clean up old instance correctly
 if (window.webASR && window.webASR.stop) {
     window.webASR.stop();
 }
 
 window.webASR = new WebASR();
-console.log("WebASR loaded (v3)");
+console.log("WebASR loaded (v4)");

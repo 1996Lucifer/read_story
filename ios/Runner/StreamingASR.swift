@@ -21,6 +21,11 @@ class StreamingASR: NSObject, FlutterStreamHandler {
     private var sandhiProcessor: SandhiProcessor?
     private let inferenceQueue = DispatchQueue(label: "com.readstory.inference")
 
+    // Sanskrit recogniser. When its files are not in the app, the ONNX model above is used instead.
+    private lazy var tinyAsr = TinyAsr(language: "sa") { [weak self] text, rms in
+        self?.eventSink?(["rms": rms, "recognized": text])
+    }
+
     // Buffers and State
     private var accumulatedText = ""
     private var buffer = [Float]()
@@ -54,9 +59,11 @@ class StreamingASR: NSObject, FlutterStreamHandler {
     override init() {
         super.init()
         setupLifecycleObservers()
+        let tinyAsr = self.tinyAsr  // created here, before other threads use it
 
         // Initialize heavy components in background to avoid blocking main thread (blank screen fix)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            if Self.loadTinyAsr(tinyAsr) { return }
             self?.initOnnx()
             self?.sandhiProcessor = SandhiProcessor()
         }
@@ -98,6 +105,7 @@ class StreamingASR: NSObject, FlutterStreamHandler {
         case "start":
             accumulatedText = ""
             wordScores.removeAll()
+            tinyAsr.reset()
             startRecording()
             result(nil)
 
@@ -116,6 +124,7 @@ class StreamingASR: NSObject, FlutterStreamHandler {
             setTargetWords(words: words, language: language, mode: mode)
             accumulatedText = ""
             wordScores.removeAll()
+            tinyAsr.reset()
             currentWordIndex = 0
             result(nil)
 
@@ -132,6 +141,7 @@ class StreamingASR: NSObject, FlutterStreamHandler {
         case "clearBuffer":
             accumulatedText = ""
             wordScores.removeAll()
+            tinyAsr.reset()
             print("ASR: 🧹 Buffer and scores cleared manually")
             result(nil)
 
@@ -153,6 +163,25 @@ class StreamingASR: NSObject, FlutterStreamHandler {
     }
 
     // MARK: - Initialization
+
+    /// The files are in ios/Runner/models (not in git, see tools/build_ios.sh).
+    private static func loadTinyAsr(_ tinyAsr: TinyAsr) -> Bool {
+        func find(_ name: String, _ type: String) -> String? {
+            Bundle.main.path(forResource: name, ofType: type) ?? Bundle.main.path(forResource: "models/\(name)", ofType: type)
+        }
+        guard let model = find("sanskrit", "tzf"), let vad = find("silero_vad", "onnx") else {
+            print("ASR: ⚠️ sanskrit.tzf or silero_vad.onnx is not in the app, using the ONNX model")
+            return false
+        }
+        do {
+            try tinyAsr.load(modelPath: model, vadPath: vad)
+            print("ASR: ✅ TinyASR ready")
+            return true
+        } catch {
+            print("ASR: ❌ TinyASR init failed, using the ONNX model: \(error.localizedDescription)")
+            return false
+        }
+    }
 
     private func initOnnx() {
         do {
@@ -306,19 +335,26 @@ class StreamingASR: NSObject, FlutterStreamHandler {
         inputNode.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] (buffer, time) in
             guard let self = self else { return }
 
-            // Convert buffer
+            // Convert buffer. Each one is handed over once: the converter asks until it is told there is no more
+            var handedOver = false
             let inputCallback: AVAudioConverterInputBlock = { inNumPackets, outStatus in
+                if handedOver {
+                    outStatus.pointee = .noDataNow
+                    return nil
+                }
+                handedOver = true
                 outStatus.pointee = .haveData
                 return buffer
             }
 
-            guard let convertedBuffer = AVAudioPCMBuffer(pcmFormat: recordingFormat, frameCapacity: AVAudioFrameCount(recordingFormat.sampleRate * 0.1)) else { return }
+            guard let convertedBuffer = AVAudioPCMBuffer(pcmFormat: recordingFormat, frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * recordingFormat.sampleRate / inputFormat.sampleRate) + 64) else { return }
 
             var error: NSError?
             converter.convert(to: convertedBuffer, error: &error, withInputFrom: inputCallback)
 
             if let floatData = convertedBuffer.floatChannelData {
                 let frameCount = Int(convertedBuffer.frameLength)
+                if frameCount == 0 { return }
                 let ptr = floatData[0] // Mono
 
                 // Process audio chunk
@@ -347,6 +383,11 @@ class StreamingASR: NSObject, FlutterStreamHandler {
                             "scores": []
                         ])
                     }
+                }
+
+                if self.tinyAsr.isReady {
+                    self.tinyAsr.push(chunk, rms: currentRms)
+                    return
                 }
 
                 // Accumulate buffer for inference (1 second chunks roughly)
@@ -384,6 +425,7 @@ class StreamingASR: NSObject, FlutterStreamHandler {
         audioEngine.inputNode.removeTap(onBus: 0)
         audioEngine.stop()
         buffer.removeAll()
+        tinyAsr.finish()
     }
 
     private func runOnnx(audio: [Float], rms: Float) {
@@ -491,14 +533,11 @@ class StreamingASR: NSObject, FlutterStreamHandler {
 
                 print("ASR: 🗣 Fragment: '\(processed)' || Recognized: '\(recognized)' | Acc: '\(accumulatedText)'")
 
-                // Calculate scores
-                let scores = calculateScores(accumulated: accumulatedText)
-
+                // Words are scored in Dart (lib/services/word_sound_scorer.dart), the same on every platform
                 DispatchQueue.main.async {
                     self.eventSink?([
                         "rms": rms,
-                        "recognized": self.accumulatedText,
-                        "scores": scores
+                        "recognized": self.accumulatedText
                     ])
                 }
             } else {
@@ -689,12 +728,11 @@ class StreamingASR: NSObject, FlutterStreamHandler {
             accumulatedText = String(accumulatedText.suffix(80))
         }
 
-        let scores = calculateScores(accumulated: accumulatedText)
+        // Words are scored in Dart (lib/services/word_sound_scorer.dart), the same on every platform
         DispatchQueue.main.async {
             self.eventSink?([
                 "rms": 0.1, // Dummy or handled in tap
-                "recognized": self.accumulatedText,
-                "scores": scores
+                "recognized": self.accumulatedText
             ])
         }
     }

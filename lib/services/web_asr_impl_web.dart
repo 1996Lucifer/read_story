@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:js_interop';
-import 'dart:math';
 
 // ==========================================
 // JS INTEROP
@@ -13,6 +12,9 @@ extension type WebASR._(JSObject _) implements JSObject {
   external JSPromise<JSBoolean> init();
   external JSPromise<JSAny?> start(JSFunction callback);
   external void stop();
+  external void reset();
+  external void setLanguage(String code);
+  external bool get sendsFullText;
 }
 
 // ==========================================
@@ -28,12 +30,8 @@ class WebAsrController {
   Stream<Map<String, dynamic>> get events => _eventController.stream;
 
   bool _initialized = false;
-  List<String> _targetWords = [];
-  final Map<int, double> _wordScores = {};
   String _accumulatedText = "";
 
-  // Scoring parameters
-  static const double _speechThreshold = 0.002;
   static const int _bufferSize = 80;
 
   Future<void> initialize() async {
@@ -55,7 +53,7 @@ class WebAsrController {
   Future<void> start() async {
     if (!_initialized) await initialize();
 
-    _accumulatedText = "";
+    clearBuffer();
 
     // Define callback for JS
     // Signature: (double rms, String text)
@@ -84,10 +82,8 @@ class WebAsrController {
   }
 
   void setTargetWords(List<String> words, {String language = 'sanskrit'}) {
-    _targetWords = words;
-    _wordScores.clear();
-    _accumulatedText = "";
-    print("WebAsrController: Targets set: $words");
+    _webASR.setLanguage(language == 'hindi' ? 'hi' : 'sa');
+    clearBuffer();
   }
 
   void setCurrentWordIndex(int index) {
@@ -96,15 +92,17 @@ class WebAsrController {
 
   void clearBuffer() {
     _accumulatedText = "";
-    _wordScores.clear();
+    _webASR.reset();
   }
 
   // ==========================================
-  // LOGIC PORTED FROM KOTLIN
+  // TEXT BUFFER (words are scored in ReadAlongChannel)
   // ==========================================
 
   void _processResult(double rms, String recognized) {
-    if (recognized.isNotEmpty) {
+    if (recognized.isNotEmpty && _webASR.sendsFullText) {
+      _accumulatedText = recognized;
+    } else if (recognized.isNotEmpty) {
       // Clean and accumulate
       final cleaned = recognized.replaceAll(RegExp(r'\s+'), '');
       _accumulatedText += cleaned;
@@ -117,130 +115,9 @@ class WebAsrController {
       print("WebAsr: Recog='$recognized' | Acc='$_accumulatedText' | RMS=$rms");
     }
 
-    List<double> scores = [];
-    if (_targetWords.isNotEmpty && rms > _speechThreshold) {
-      scores = _calculateScores(_accumulatedText);
-    }
-
     _eventController.add({
       'rms': rms,
       'recognized': _accumulatedText,
-      'scores': scores,
     });
-  }
-
-  List<double> _calculateScores(String accumulated) {
-    if (_targetWords.isEmpty) return [];
-
-    final scores = List<double>.filled(_targetWords.length, 0.0);
-    final accNorm = normalizeText(accumulated).toLowerCase();
-
-    // Ported scoring logic (simplified for Dart)
-    // We check if target word exists in accumulated text
-
-    for (int i = 0; i < _targetWords.length; i++) {
-      final target = normalizeText(_targetWords[i]).toLowerCase();
-      final existingScore = _wordScores[i] ?? 0.0;
-
-      if (target.isEmpty) continue;
-
-      double newScore = 0.0;
-
-      // Method 1: Exact substring match
-      if (accNorm.contains(target)) {
-        // We found it!
-        // Check ratio to ensure it's not just a tiny fragment in a huge buffer?
-        // The Kotlin logic uses lengthRatio.
-        // Kotlin has logic based on target length.
-        // For simplicity: if it's there, it's a match (1.0)
-        // unless buffer is huge and word is tiny.
-
-        // Using a simplified heuristic for now:
-        newScore = 1.0;
-      } else {
-        // Method 2: Phonetic / Fuzzy
-        // Implementing full phonetic similarity in Dart is complex.
-        // We can check if `accNorm` contains a substantial part of `target`.
-        // Simple containment check is already done.
-
-        // Check if target is "close" to any substring of accNorm.
-        // This requires edit distance on sliding window.
-        // For now, let's stick to exact match after normalization, which captures a lot.
-      }
-
-      scores[i] = max(newScore, existingScore);
-      if (scores[i] > existingScore) {
-        _wordScores[i] = scores[i];
-      }
-    }
-
-    // Fill zeros with existing scores
-    for (int i = 0; i < _targetWords.length; i++) {
-      if (scores[i] == 0.0) {
-        scores[i] = _wordScores[i] ?? 0.0;
-      }
-    }
-
-    return scores;
-  }
-
-  String normalizeText(String text) {
-    // Ported from Kotlin normalizeText
-    String normalized =
-        text; // Dart strings are UTF-16, normalization might be needed if inputs vary
-
-    // Remove spaces, punctuation, digits
-    normalized = normalized.replaceAll(RegExp(r'[\s,।॥\|०-९0-9]+'), '');
-    normalized = normalized.replaceAll('॑', '');
-    normalized = normalized.replaceAll('॒', '');
-    normalized = normalized.replaceAll('\u200D', '');
-    normalized = normalized.replaceAll('\u200C', '');
-
-    // Normalize vowels
-    normalized = normalized.replaceAll('ी', 'ि');
-    normalized = normalized.replaceAll('ू', 'ु');
-    normalized = normalized.replaceAll('े', 'ा');
-    normalized = normalized.replaceAll('ै', 'ा');
-    normalized = normalized.replaceAll('ो', 'ा');
-    normalized = normalized.replaceAll('ौ', 'ा');
-
-    // Normalize nasal conjuncts
-    final consonants = "[कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसह]";
-
-    normalized =
-        normalized.replaceAllMapped(RegExp('म्(?=$consonants)'), (m) => 'ं');
-    normalized =
-        normalized.replaceAllMapped(RegExp('न्(?=$consonants)'), (m) => 'ं');
-    normalized =
-        normalized.replaceAllMapped(RegExp('ण्(?=$consonants)'), (m) => 'ं');
-    normalized =
-        normalized.replaceAllMapped(RegExp('ङ्(?=$consonants)'), (m) => 'ं');
-    normalized =
-        normalized.replaceAllMapped(RegExp('ञ्(?=$consonants)'), (m) => 'ं');
-
-    normalized =
-        normalized.replaceAllMapped(RegExp('म्(?!$consonants)'), (m) => 'ं');
-    normalized =
-        normalized.replaceAllMapped(RegExp('न्(?!$consonants)'), (m) => 'ं');
-    normalized =
-        normalized.replaceAllMapped(RegExp('ण्(?!$consonants)'), (m) => 'ं');
-    normalized =
-        normalized.replaceAllMapped(RegExp('ङ्(?!$consonants)'), (m) => 'ं');
-    normalized =
-        normalized.replaceAllMapped(RegExp('ञ्(?!$consonants)'), (m) => 'ं');
-
-    // Remove Halants
-    normalized =
-        normalized.replaceAllMapped(RegExp('्(?!$consonants)'), (m) => '');
-
-    // Visarga
-    normalized = normalized.replaceAll('ः', 'ह');
-
-    // Retroflex
-    normalized = normalized.replaceAll('ट', 'त');
-    normalized = normalized.replaceAll('ड', 'द');
-    normalized = normalized.replaceAll('ण', 'न');
-
-    return normalized.trim();
   }
 }

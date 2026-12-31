@@ -30,6 +30,11 @@ class MainActivity : FlutterActivity() {
     private val EVENT_CHANNEL = "read_along/events"
     private val PERMISSION_REQUEST_CODE = 100
 
+    // In android/app/src/main/assets/models (not in git, see tools/build_native.sh). Both are gzip files;
+    // the ending is not ".gz" because the Android packager unpacks and renames those.
+    private val TINY_ASR_MODEL = "sanskrit.tzfz"
+    private val TINY_ASR_VAD = "silero_vad.onnxz"
+
     private val SAMPLE_RATE = 16000
     private val BUFFER_SIZE = 1024
     private val SPEECH_THRESHOLD = 0.002  // Lower threshold for better sensitivity
@@ -45,6 +50,14 @@ class MainActivity : FlutterActivity() {
     private lateinit var decoder: CTCGraphemeDecoder
     private lateinit var sandhiProcessor: SandhiProcessor  // ← SANDHI PROCESSOR ADDED
     private var isOnnxInitialized = false
+
+    // Sanskrit recogniser. Loaded and used only on inferenceExecutor's thread. When its model is not in the
+    // assets, the ONNX model above is used instead.
+    private var tinyAsr: TinyAsr? = null
+    @Volatile private var isTinyAsrReady = false
+    // Raised on the main thread by every reset, so that text heard before it is never shown or scored after it.
+    @Volatile private var resetCount = 0
+    private var textResetCount = 0  // the reset the recogniser's text belongs to (inferenceExecutor only)
 
     private lateinit var audioManager: AudioManager
     private var recorder: AudioRecord? = null
@@ -152,9 +165,12 @@ class MainActivity : FlutterActivity() {
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
 
         // Initialize heavy components in background thread to avoid blocking UI
-        thread {
-            initOnnx()
-            initSandhi()  // ← INITIALIZE SANDHI PROCESSOR
+        inferenceExecutor.execute {
+            initTinyAsr()
+            if (!isTinyAsrReady) {
+                initOnnx()
+                initSandhi()  // ← INITIALIZE SANDHI PROCESSOR
+            }
         }
 
         MethodChannel(flutterEngine!!.dartExecutor.binaryMessenger, METHOD_CHANNEL)
@@ -163,6 +179,7 @@ class MainActivity : FlutterActivity() {
                     "start" -> {
                         accumulatedText = ""
                         wordScores.clear()
+                        resetTinyAsr()
                         startRecording()
                         result.success(null)
                     }
@@ -178,6 +195,7 @@ class MainActivity : FlutterActivity() {
                             setTargetWords(words, language, mode)
                             accumulatedText = ""
                             wordScores.clear()
+                            resetTinyAsr()
                             currentWordIndex = 0
                             result.success(null)
                         } else {
@@ -199,6 +217,7 @@ class MainActivity : FlutterActivity() {
                         // New method to manually clear buffer when needed (e.g., retry, new sentence)
                         accumulatedText = ""
                         wordScores.clear()
+                        resetTinyAsr()
                         Log.d("ASR", "🧹 Buffer and scores cleared manually")
                         result.success(null)
                     }
@@ -257,6 +276,55 @@ class MainActivity : FlutterActivity() {
                     )
                 }
             }
+        }
+    }
+
+    // ============================================================================
+    // TINYASR (SANSKRIT)
+    // ============================================================================
+    private fun initTinyAsr() {
+        try {
+            if (assets.list("models")?.contains(TINY_ASR_MODEL) != true) {
+                Log.w("ASR", "⚠️ $TINY_ASR_MODEL is not in the assets, using the ONNX model")
+                return
+            }
+            val version = packageManager.getPackageInfo(packageName, 0).lastUpdateTime.toString()
+            val model = TinyAsr.unpack({ assets.open("models/$TINY_ASR_MODEL") }, noBackupFilesDir, "sanskrit.tzf", version)
+            val vad = TinyAsr.unpack({ assets.open("models/$TINY_ASR_VAD") }, noBackupFilesDir, "silero_vad.onnx", version)
+            tinyAsr = TinyAsr(model.path, vad.path, "sa")
+            isTinyAsrReady = true
+            Log.d("ASR", "✅ TinyASR ready (${tinyAsr?.fastCores} fast cores)")
+        } catch (e: Throwable) {  // also UnsatisfiedLinkError: a processor type without our library
+            Log.e("ASR", "❌ TinyASR init failed, using the ONNX model: ${e.message}", e)
+        }
+    }
+
+    private fun resetTinyAsr() {
+        val count = ++resetCount
+        onInferenceThread {
+            tinyAsr?.reset()
+            textResetCount = count
+        }
+    }
+
+    private fun onInferenceThread(action: () -> Unit) {
+        if (inferenceExecutor.isShutdown) return
+        inferenceExecutor.execute {
+            try {
+                action()
+            } catch (e: Exception) {
+                Log.e("ASR", "❌ TinyASR error: ${e.message}", e)
+            }
+        }
+    }
+
+    /** Sends the text heard so far; words are scored in Dart, the same on every platform. */
+    private fun sendTinyAsrText(rms: Double) {
+        val text = tinyAsr?.text ?: return
+        val count = textResetCount
+        if (LOG_BUFFER_DETAILS) Log.d("ASR", "🗣 Heard: '$text'")
+        runOnUiThread {
+            if (count == resetCount) eventSink?.success(mapOf("rms" to rms, "recognized" to text))
         }
     }
 
@@ -462,19 +530,12 @@ class MainActivity : FlutterActivity() {
             Log.d("ASR", "📝 Hindi buffer: '$accumulatedText'")
         }
 
-        // Calculate scores using the same scoring logic
-        val scores = if (targetWords.isNotEmpty()) {
-            calculateScores(accumulatedText)
-        } else {
-            FloatArray(0)
-        }
-
+        // Words are scored in Dart (lib/services/word_sound_scorer.dart), the same on every platform
         runOnUiThread {
             eventSink?.success(
                 mapOf(
                     "rms" to 0.01, // Fake RMS for Hindi mode
-                    "recognized" to accumulatedText,
-                    "scores" to scores.toList()
+                    "recognized" to accumulatedText
                 )
             )
         }
@@ -568,9 +629,9 @@ class MainActivity : FlutterActivity() {
             return
         }
 
-        // For Sanskrit, use ONNX model
-        if (!isOnnxInitialized) {
-            Log.e("ASR", "❌ Cannot start recording: ONNX not initialized!")
+        // For Sanskrit, use TinyASR, or the ONNX model if TinyASR is not there
+        if (!isTinyAsrReady && !isOnnxInitialized) {
+            Log.e("ASR", "❌ Cannot start recording: no speech model is ready!")
             return
         }
 
@@ -689,7 +750,8 @@ class MainActivity : FlutterActivity() {
 
                     // Apply moderate gain (AGC handles most of the work now)
                     val f = (raw * AUDIO_GAIN.toFloat()).coerceIn(-1f, 1f)
-                    audioBuf.add(f)
+                    // TinyASR was trained on, and gets, the sound as recorded
+                    audioBuf.add(if (isTinyAsrReady) raw else f)
                     sum += f * f
                 }
 
@@ -725,7 +787,16 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
-                if (audioBuf.size >= actualSampleRate) {
+                if (isTinyAsrReady) {
+                    if (audioBuf.size >= actualSampleRate / 10) {
+                        val recorded = audioBuf.toFloatArray()
+                        audioBuf.clear()
+                        val pcm = if (actualSampleRate != SAMPLE_RATE) resample(recorded, actualSampleRate, SAMPLE_RATE) else recorded
+                        val count = resetCount
+                        // On a slow phone audio may wait here; what was said before a reset is no longer needed
+                        onInferenceThread { if (count == resetCount && tinyAsr?.push(pcm) == true) sendTinyAsrText(rms) }
+                    }
+                } else if (audioBuf.size >= actualSampleRate) {
                     // Take 1 second of audio at actual sample rate
                     val chunk = audioBuf.take(actualSampleRate).toFloatArray()
                     audioBuf.clear()
@@ -788,6 +859,11 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         super.onDestroy()
         stopRecording()
+        onInferenceThread {
+            isTinyAsrReady = false
+            tinyAsr?.close()
+            tinyAsr = null
+        }
         // Shutdown executor to prevent resource leaks
         inferenceExecutor.shutdown()
         // Cleanup SpeechRecognizer
@@ -817,6 +893,7 @@ class MainActivity : FlutterActivity() {
         recorder?.release()
         recorder = null
         recordingThread = null
+        if (isTinyAsrReady) onInferenceThread { if (tinyAsr?.finish() == true) sendTinyAsrText(0.0) }
 
         Log.d("ASR", "🧹 Recording stopped")
     }
@@ -897,18 +974,12 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
-            val scores = if (targetWords.isNotEmpty() && rms > SPEECH_THRESHOLD) {
-                calculateScores(accumulatedText)
-            } else {
-                FloatArray(0)
-            }
-
+            // Words are scored in Dart (lib/services/word_sound_scorer.dart), the same on every platform
             runOnUiThread {
                 eventSink?.success(
                     mapOf(
                         "rms" to rms,
-                        "recognized" to accumulatedText,
-                        "scores" to scores.toList()
+                        "recognized" to accumulatedText
                     )
                 )
             }

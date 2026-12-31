@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:read_story/services/word_sound_scorer.dart';
 
 /// Optimized word grid that only rebuilds when scores/current word changes
 class WordGrid extends StatefulWidget {
@@ -61,8 +62,9 @@ class _WordGridState extends State<WordGrid> with SingleTickerProviderStateMixin
     final isCurrent = wordIndex == widget.currentWordIndex;
     final isPast = wordIndex < widget.currentWordIndex;
 
-    // Completed words - always green
-    if (s >= 0.7) {
+    // Completed words - green, or lime when it was close (offered for practice)
+    if (s >= WordSoundScorer.passMark) {
+      if (s < WordSoundScorer.correctMark) return const Color(0xFF84CC16);
       return const Color(0xFF10B981); // Green for completed
     }
 

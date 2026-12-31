@@ -32,7 +32,7 @@ android {
 
     aaptOptions {
         // Don't compress these file types (needed for ONNX and TFLite models)
-        noCompress("tflite", "onnx", "ort")
+        noCompress("tflite", "onnx", "ort", "tzfz", "onnxz")
     }
 
     defaultConfig {
